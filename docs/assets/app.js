@@ -333,12 +333,10 @@
   (function theme() {
     var root = document.documentElement;
     var saved = null;
-    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* follow the system setting */ }
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* stay on the light default */ }
     if (saved) root.setAttribute('data-theme', saved);
     $('theme-btn').addEventListener('click', function () {
-      var current = root.getAttribute('data-theme');
-      var dark = current ? current === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-      var next = dark ? 'light' : 'dark';
+      var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       root.setAttribute('data-theme', next);
       try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* same */ }
     });
