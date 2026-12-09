@@ -62,7 +62,40 @@
             "notes": null,
             "recipe_id": "liquidai/lfm3-1.7b/rtx-spark/windows/llama-cpp/q4-k-m"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/8bb3cf0d216a5ae48360179f2931daf284be4d01/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":1,\"top_k\":0,\"min_p\":0,\"presence_penalty\":0,\"repeat_penalty\":1}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'LiquidAI/LFM3-1.7B-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Nemotron-3.5-Bolt-E4B",
@@ -118,7 +151,40 @@
             "notes": null,
             "recipe_id": "nvidia/nemotron-bolt-e4b/rtx-spark/windows/llama-cpp/q8-k-xl"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/8bb3cf0d216a5ae48360179f2931daf284be4d01/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":0}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Qwen3.5-9B",
@@ -171,7 +237,40 @@
             "notes": "Projector: [mmproj-F16.gguf](https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/blob/9716a636ee4bddc3fed678220b7a33dd2a4160ae/mmproj-F16.gguf).",
             "recipe_id": "qwen/qwen3.5-9b/rtx-spark/windows/llama-cpp/17gb/q4-k-xl/vision-mtp"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-5320c87ff0d9'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/5320c87ff0d994845b44ce7976f10055ec697447/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-5320c87ff0d9'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"presence_penalty\":0,\"repeat_penalty\":1}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'unsloth/Qwen3.5-9B-MTP-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Gemma 4 26B-A4B",
@@ -227,7 +326,40 @@
             "notes": "Projector: [mmproj-F16.gguf](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/blob/c099eb48e663fd284577b04978a94ffccb261841/mmproj-F16.gguf).",
             "recipe_id": "google/gemma-4-26b-a4b/rtx-spark/windows/llama-cpp/26gb/q4-k-m/vision-mtp"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-fd27b2034905'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/fd27b2034905f8dadd8bd6d2cc44595f4929d391/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-fd27b2034905'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95,\"top_k\":64}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'unsloth/gemma-4-26B-A4B-it-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "flint",
@@ -280,7 +412,40 @@
             "notes": null,
             "recipe_id": "recursivesi/flint/rtx-spark/windows/llama-cpp/q4-k-xl"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/8bb3cf0d216a5ae48360179f2931daf284be4d01/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"presence_penalty\":0,\"repeat_penalty\":1}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'unsloth/flint-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Nemotron-3.5-Lightning-30B-A3B",
@@ -333,7 +498,40 @@
             "notes": null,
             "recipe_id": "nvidia/nemotron-3.5-lightning-30b-a3b/rtx-spark/windows/llama-cpp/32gb/q4-k-xl/mtp"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-fd27b2034905'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/fd27b2034905f8dadd8bd6d2cc44595f4929d391/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-fd27b2034905'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Qwen3.6-35B-A3B",
@@ -386,7 +584,40 @@
             "notes": "Projector: [mmproj-F16.gguf](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/blob/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/mmproj-F16.gguf).",
             "recipe_id": "qwen/qwen3.6-35b-a3b/rtx-spark/windows/llama-cpp/34gb/q4-k-m/vision-mtp"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-5320c87ff0d9'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/5320c87ff0d994845b44ce7976f10055ec697447/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-5320c87ff0d9'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"presence_penalty\":0,\"repeat_penalty\":1}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'unsloth/Qwen3.6-35B-A3B-MTP-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Muse-Glimmer-30B",
@@ -443,7 +674,40 @@
             "notes": "Projector: [mmproj-Muse-Glimmer-30B-Q4_K_M.gguf](https://huggingface.co/meta-models/Muse-Glimmer-30B-GGUF/blob/70bf1b61ac09f91b24d39038091b41c582bc5d7a/mmproj-Muse-Glimmer-30B-Q4_K_M.gguf).",
             "recipe_id": "meta/muse-glimmer-30b/rtx-spark/windows/llama-cpp/24gb/q4-k-m/vision-dflash"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-fd27b2034905'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/fd27b2034905f8dadd8bd6d2cc44595f4929d391/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-fd27b2034905'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95,\"top_k\":64}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time. For this model the run step omits --tool-choice none: with that option, llama.cpp b12182 cannot parse the tool calls this model emits and the run fails.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'meta-models/Muse-Glimmer-30B-GGUF' --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Qwen3.8-27B",
@@ -499,7 +763,40 @@
             "notes": "Projector: [mmproj-F16.gguf](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4ca720788d1e01f1bff70c033e0d0028fd02e502/mmproj-F16.gguf).",
             "recipe_id": "qwen/qwen3.8-27b/rtx-spark/windows/llama-cpp/36gb/q4-k-m/vision-dflash"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-fd27b2034905'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/fd27b2034905f8dadd8bd6d2cc44595f4929d391/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-fd27b2034905'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"presence_penalty\":0,\"repeat_penalty\":1}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'unsloth/Qwen3.8-27B-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Nemotron-3.5-Bolt-74B-A9B",
@@ -555,7 +852,40 @@
             "notes": null,
             "recipe_id": "nvidia/nemotron-3.5-bolt-74b-a9b/rtx-spark/windows/llama-cpp/30gb/iq2/vision-dflash-256k"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/8bb3cf0d216a5ae48360179f2931daf284be4d01/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Nemotron-3.5-Super-VL-120B-A12B",
@@ -611,7 +941,40 @@
             "notes": null,
             "recipe_id": "nvidia/nemotron-3.5-super-vl-120b-a12b/rtx-spark/windows/llama-cpp/q4-k-m/vision-lilicorr"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/8bb3cf0d216a5ae48360179f2931daf284be4d01/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-8bb3cf0d216a'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '0e1c95ab295ed5f783898129ef63a9f207924a30'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'lmstudio-community/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         },
         {
           "model": "Qwen3.8-Flash-Next",
@@ -667,7 +1030,40 @@
             "notes": "Target: four-shard UD-IQ4_XS at revision [084c631ac221016019d6e0a863afe92d90edd3b0](https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/tree/084c631ac221016019d6e0a863afe92d90edd3b0/UD-IQ4_XS).\nMTP head: [mtp-Qwen3.8-Flash-Next-Q8_0.gguf](https://huggingface.co/ggml-org/Qwen3.8-Flash-Next-GGUF/blob/main/mtp-Qwen3.8-Flash-Next-Q8_0.gguf).\nProjector: [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/blob/38bb39ee97821de2c9009abb7e93950eec396e66/mmproj-BF16.gguf).\nPerformance shown was measured on the earlier three-shard upload (revision 38bb39ee97821de2c9009abb7e93950eec396e66); this four-shard target has not been benchmarked or revalidated yet.",
             "recipe_id": "qwen/qwen3.8-flash-next/rtx-spark/windows/llama-cpp/78gb/iq4-xs/vision-mtp"
           },
-          "benchmark_commands": []
+          "benchmark_commands": [
+            {
+              "label": "SpeedBench-Qualitative-Coding",
+              "summary": "Run the SPEED-Bench qualitative coding workload.",
+              "instructions": "Keep llama-server running and open a second PowerShell window. Python 3 is required; on Windows ARM64, use an x64 Python so the dependencies can install. The setup step downloads speed_bench.py from llama.cpp at a pinned commit. The run step sends 80 qualitative coding conversations from [nvidia/SPEED-Bench](https://huggingface.co/datasets/nvidia/SPEED-Bench) (downloaded and cached on the first run) and prints the mean prefill and decode throughput.",
+              "notice": "SPEED-Bench is a third-party dataset. Check its contents and license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up SPEED-Bench",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-5320c87ff0d9'\n  $sbSource = 'https://raw.githubusercontent.com/ggml-org/llama.cpp/5320c87ff0d994845b44ce7976f10055ec697447/tools/server/bench/speed-bench'\n  New-Item -ItemType Directory -Force -Path $sbDir | Out-Null\n  foreach ($file in 'speed_bench.py', 'requirements.txt') {\n    Invoke-WebRequest -Uri \"$sbSource/$file\" -OutFile (Join-Path $sbDir $file)\n  }\n  python -m venv (Join-Path $sbDir '.venv')\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  & $sbPython -m pip install -r (Join-Path $sbDir 'requirements.txt')\n  if ($LASTEXITCODE -ne 0) { throw \"pip install failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run 80 coding conversations",
+                  "command": "& {\n  $ErrorActionPreference = 'Stop'\n  $sbDir = Join-Path $HOME 'llama-speed-bench-coding-5320c87ff0d9'\n  $sbPython = Join-Path $sbDir '.venv\\Scripts\\python.exe'\n  $sbOutput = Join-Path (Get-Location) 'speedbench-qualitative-coding.json'\n  $api = 'http://127.0.0.1:9931/v1'\n\n  # Use whatever model the running server reports.\n  $served = @((Invoke-RestMethod -Uri \"$api/models\").data)\n  if ($served.Count -ne 1) { throw \"Expected one served model, found $($served.Count)\" }\n\n  & $sbPython (Join-Path $sbDir 'speed_bench.py') `\n    --url $api `\n    --model $served[0].id `\n    --bench 'qualitative' `\n    --category 'coding' `\n    --osl 8192 `\n    --concurrency 1 `\n    --limit 80 `\n    --timeout 3600 `\n    --extra-inputs '{\"temperature\":1,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"presence_penalty\":0,\"repeat_penalty\":1}' `\n    --output $sbOutput\n  if ($LASTEXITCODE -ne 0) { throw \"speed_bench.py failed with exit code $LASTEXITCODE\" }\n\n  $result = Get-Content -Raw -LiteralPath $sbOutput | ConvertFrom-Json\n  if ($result.completed_samples -ne 80 -or $result.failed_samples -ne 0) {\n    throw \"Expected 80 completed conversations and 0 failures; got $($result.completed_samples) completed, $($result.failed_samples) failed\"\n  }\n  $overall = @($result.summary | Where-Object { $_.category -eq 'overall' })[0]\n  [pscustomobject]@{\n    'Prefill throughput (tok/s)' = [Math]::Round([double]$overall.avg_prompt_t_s, 2)\n    'Decode throughput (tok/s)'  = [Math]::Round([double]$overall.avg_pred_t_s, 2)\n  }\n}"
+                }
+              ]
+            },
+            {
+              "label": "AA-AgentPerf-local",
+              "summary": "Run the AA-AgentPerf-local replay workload.",
+              "instructions": "Keep the server running and open a second PowerShell window. git and uv are required. The setup step clones [AA-AgentPerf-local](https://github.com/ArtificialAnalysis/aa-agentperf-local) at a pinned commit and installs it. The run step replays its default agent workload against the running server and prints the completion time.",
+              "notice": "AA-AgentPerf-local is a third-party project. Check its license terms before you use it.",
+              "steps": [
+                {
+                  "label": "1. Set up AA-AgentPerf-local",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  if (-not (Test-Path -LiteralPath (Join-Path $apDir '.git'))) {\n    git clone https://github.com/ArtificialAnalysis/aa-agentperf-local.git $apDir\n    if ($LASTEXITCODE -ne 0) { throw \"git clone failed with exit code $LASTEXITCODE\" }\n  }\n  git -C $apDir fetch --tags\n  if ($LASTEXITCODE -ne 0) { throw \"git fetch failed with exit code $LASTEXITCODE\" }\n  git -C $apDir checkout '1fe80568c1e4b81b338ef276ccc6874a36d3704d'\n  if ($LASTEXITCODE -ne 0) { throw \"git checkout failed with exit code $LASTEXITCODE\" }\n\n  # Keep this environment separate from any other one in the same clone.\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  uv sync --project $apDir\n  if ($LASTEXITCODE -ne 0) { throw \"uv sync failed with exit code $LASTEXITCODE\" }\n}"
+                },
+                {
+                  "label": "2. Run the agentic replay workload",
+                  "command": "& {\n  $apDir = Join-Path $HOME 'agentperf-local'\n  $env:UV_PROJECT_ENVIRONMENT = Join-Path $apDir 'venv-windows'\n  $apOutput = Join-Path (Get-Location) 'agentperf-results'\n\n  uv run --project $apDir agentperf-local run --base-url 'http://127.0.0.1:9931/v1' --model 'unsloth/Qwen3.8-Flash-Next-GGUF' --tool-choice none --output-dir $apOutput\n  if ($LASTEXITCODE -ne 0) { throw \"agentperf-local failed with exit code $LASTEXITCODE\" }\n\n  $summary = Get-Content -Raw -LiteralPath (Join-Path $apOutput 'summary.json') | ConvertFrom-Json\n  [pscustomobject]@{ 'Completion time (s)' = [Math]::Round([double]$summary.measured_duration_ms / 1000, 2) }\n}"
+                }
+              ]
+            }
+          ]
         }
       ],
       "commands_source": {
@@ -678,6 +1074,10 @@
         "retrieved": "2026-12-05",
         "license": "Apache-2.0",
         "note": "ASUS measurements loaded each model from a local file with -m instead of downloading it; all other parameters are unchanged."
+      },
+      "dataset": {
+        "label": "nvidia/SPEED-Bench · qualitative · coding",
+        "url": "https://huggingface.co/datasets/nvidia/SPEED-Bench"
       }
     }
   ],

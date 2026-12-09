@@ -30,12 +30,6 @@
     return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  function statusKind(text) {
-    if (/^(ok|pass|完成|通過)$/i.test(text || '')) return 'ok';
-    if (/^(fail|failed|error|失敗|未完成)$/i.test(text || '')) return 'fail';
-    return '';
-  }
-
   function getJson(path) {
     return fetch(path + '?t=' + Date.now(), { cache: 'no-store' }).then(function (res) {
       if (!res.ok) throw new Error(path + ' (HTTP ' + res.status + ')');
@@ -173,17 +167,36 @@
     }
   }
 
+  function codeBlock(command) {
+    var button = el('button', { type: 'button', class: 'copy', text: 'Copy' });
+    button.addEventListener('click', function () { copyText(command, button); });
+    return el('div', { class: 'code' }, [el('pre', {}, [el('code', { text: command })]), button]);
+  }
+
+  // A block holds either one command, or several labelled steps.
   function fillCommandBlocks(box, list) {
     box.textContent = '';
     (list || []).forEach(function (item) {
-      var button = el('button', { type: 'button', class: 'copy', text: 'Copy' });
-      button.addEventListener('click', function () { copyText(item.command, button); });
+      var body = el('div', { class: 'cmd-body' });
+      if (item.instructions) {
+        var para = el('p', { class: 'cmd-text' });
+        para.appendChild(markdownLinks(item.instructions));
+        body.appendChild(para);
+      }
+      if (item.notice) body.appendChild(el('p', { class: 'cmd-text notice', text: item.notice }));
+      if (item.command) body.appendChild(codeBlock(item.command));
+      (item.steps || []).forEach(function (step) {
+        body.appendChild(el('p', { class: 'step', text: step.label }));
+        body.appendChild(codeBlock(step.command));
+      });
       var block = el('details', { class: 'cmd' }, [
-        el('summary', { text: item.label }),
-        el('div', { class: 'cmd-body' }, [
-          item.instructions ? el('p', { class: 'cmd-text', text: item.instructions }) : null,
-          el('div', { class: 'code' }, [el('pre', {}, [el('code', { text: item.command })]), button])
-        ])
+        el('summary', {}, [
+          el('span', { class: 'cmd-title' }, [
+            el('span', { text: item.label }),
+            item.summary ? el('small', { text: item.summary }) : null
+          ])
+        ]),
+        body
       ]);
       if (item.open) block.setAttribute('open', '');
       box.appendChild(block);
@@ -259,6 +272,14 @@
 
     $('measured').textContent = ['Measured ' + (c.measured || ''), hw().name].join(' · ');
 
+    var dataset = $('dataset');
+    dataset.textContent = '';
+    dataset.hidden = !(c.dataset && c.dataset.label);
+    if (!dataset.hidden) {
+      dataset.appendChild(el('span', { text: 'Dataset' }));
+      dataset.appendChild(link(c.dataset));
+    }
+
     var perf = $('perf-rows');
     perf.textContent = '';
     [
@@ -283,29 +304,6 @@
       env.cuda && 'CUDA ' + env.cuda,
       r.backend && (r.backend + ' ' + (r.backend_version || '')).trim()
     ].forEach(function (text) { if (text) chips.appendChild(el('li', { text: text })); });
-
-    $('all-title').textContent = hw().name + ' · ' + c.memory_gb + ' GB · all models';
-    var body = $('rows');
-    body.textContent = '';
-    results().forEach(function (item, i) {
-      var pick = el('button', { type: 'button', class: 'pick', text: item.model });
-      pick.addEventListener('click', function () {
-        state.model = i;
-        update();
-        $('main').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-      var tr = el('tr', {}, [
-        el('td', { class: 'num idx', text: String(i + 1) }),
-        el('td', {}, [pick, el('div', { class: 'sub' }, [el('code', { text: item.recipe })])]),
-        el('td', { text: ((item.backend || '') + ' ' + (item.backend_version || '')).trim() }),
-        el('td', { class: 'num', text: number(item.decode_tps) }),
-        el('td', { class: 'num', text: number(item.prefill_tps) }),
-        el('td', { class: 'num', text: number(item.e2e_s) + (item.note ? ' †' : '') }),
-        el('td', {}, [el('span', { class: 'status', 'data-kind': statusKind(item.status), text: item.status || '' })])
-      ]);
-      if (i === state.model) tr.setAttribute('aria-current', 'true');
-      body.appendChild(tr);
-    });
 
     var total = 0;
     hardware.forEach(function (h) {

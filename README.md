@@ -122,5 +122,24 @@ GX10 請改成：
 
 量到 Peak GPU Memory 之後，把 `peak_gpu_memory_gb` 從 `null` 改成數字（例如 `36`）就會顯示。
 
-**量測指令**（SPEED-Bench、AgentPerf）：每個模型的 `benchmark_commands`，格式和 `commands` 相同，會顯示在 Measured performance 底下。目前是空的。
+**量測指令**（SPEED-Bench、AgentPerf）：每個模型的 `benchmark_commands`，會顯示在 Measured performance 底下。一個區塊可以有多個步驟：
+
+```json
+"benchmark_commands": [
+  {
+    "label": "AA-AgentPerf-local",
+    "summary": "標題下方的一行說明",
+    "instructions": "說明文字，可以用 [文字](https://…) 寫連結",
+    "notice": "灰色的提醒文字（選填）",
+    "steps": [
+      { "label": "1. Set up …", "command": "…" },
+      { "label": "2. Run …", "command": "…" }
+    ]
+  }
+]
+```
+
+Muse-Glimmer-30B 的 AgentPerf 執行指令沒有 `--tool-choice none`，其他模型都有。
+
+**Dataset 那一行**：寫在每組設定的 `dataset`（`label` 和 `url`）。
 

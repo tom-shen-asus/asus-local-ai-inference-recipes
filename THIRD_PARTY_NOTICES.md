@@ -18,5 +18,17 @@ at commit `acef2a320c22eb3e1b530e5315253c0dc8932d25` (2026-12-05).
   JSON format. The command text and notes are unchanged. Peak GPU memory was not
   carried over.
 
+## Benchmark tools
+
+The benchmark scripts under Measured performance (the `benchmark_commands` fields) were
+written for this site. They download and run third-party tools at run time and do not
+redistribute them:
+
+- `speed_bench.py` from <https://github.com/ggml-org/llama.cpp>, at the commit pinned in each script.
+- The SPEED-Bench dataset, <https://huggingface.co/datasets/nvidia/SPEED-Bench>.
+- AA-AgentPerf-local, <https://github.com/ArtificialAnalysis/aa-agentperf-local>, at the commit pinned in each script.
+
+Each is owned by its respective maintainers and subject to its own license terms.
+
 Everything else on this site, including all performance results, was produced by ASUS.
 This site is not affiliated with or endorsed by NVIDIA.
