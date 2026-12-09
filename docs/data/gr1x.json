@@ -25,7 +25,28 @@
           "decode_tps": 152.05,
           "prefill_tps": 2202.7,
           "e2e_s": 281.67,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Launch LiquidAI/LFM3-1.7B Q4_K_M",
+              "instructions": "Run in PowerShell with llama-server.exe on PATH. llama-server downloads and caches the named checkpoint file from Hugging Face. Sampling — Backend sampling: ON; temp 1; top-p 1; top-k 0; min-p 0; presence-penalty 0; repeat-penalty 1.",
+              "command": "llama-server.exe -hf \"LiquidAI/LFM3-1.7B-GGUF\" `\n  -hff \"LFM3-1.7B-Q4_K_M.gguf\" `\n  --no-mmproj `\n  --host 127.0.0.1 `\n  --port 9931 `\n  --batch-size 1024 `\n  --ubatch-size 1024 `\n  --ctx-size 98304 `\n  --parallel 1 `\n  -ngl 999 `\n  -fit off `\n  --backend-sampling `\n  --temp 1 `\n  --top-p 1 `\n  --top-k 0 `\n  --min-p 0 `\n  --presence-penalty 0 `\n  --repeat-penalty 1",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"LiquidAI/LFM3-1.7B-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"LiquidAI/LFM3-1.7B-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "liquidai/lfm3-1.7b/rtx-spark/windows/llama-cpp/q4-k-m"
         },
         {
           "model": "Nemotron-3.5-Bolt-E4B",
@@ -35,7 +56,34 @@
           "decode_tps": 133.75,
           "prefill_tps": 1274.15,
           "e2e_s": 415.14,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b11909, CUDA 13.4 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.4-arm64.zip'; sha256 = '642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774' },\n    @{ name = 'llama-b11909-bin-win-cuda-13.4-arm64.zip'; sha256 = 'de93d9391ba19046e7157ff1427233ec2b8b93418da9b4428bff733f420fc550' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b11909/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch DFlash · 7 draft tokens",
+              "instructions": "Run in PowerShell 7.3 or newer from the extracted b11909 directory. llama-server downloads and caches the specified target and BF16 draft GGUFs from Hugging Face.",
+              "command": ".\\llama-server.exe `\n  -hf unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF `\n  -hff NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q8_K_XL.gguf `\n  --port 9931 `\n  -ngl 999 `\n  --ctx-size 65536 `\n  --batch-size 1024 `\n  --ubatch-size 512 `\n  -fa on `\n  --parallel 1 `\n  --spec-type draft-dflash `\n  --spec-draft-n-max 7 `\n  -hfrd nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB-DFlash `\n  --spec-draft-model Nemotron-3.5-Bolt-E4B-DFlash-BF16.gguf `\n  --chat-template-kwargs '{\"enable_thinking\":true}' `\n  --spec-draft-backend-sampling `\n  --fit off `\n  --spec-draft-ngl 999",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "nvidia/nemotron-bolt-e4b/rtx-spark/windows/llama-cpp/q8-k-xl"
         },
         {
           "model": "Qwen3.5-9B",
@@ -45,7 +93,34 @@
           "decode_tps": 70.11,
           "prefill_tps": 1398.72,
           "e2e_s": 541.48,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b11901, CUDA 13.4 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.4-arm64.zip'; sha256 = '642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774' },\n    @{ name = 'llama-b11901-bin-win-cuda-13.4-arm64.zip'; sha256 = 'e411c1133bbddace79cdf18e214a73964fb171142d262f02cb5f1e4f8f03508b' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b11901/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch MTP · n=3",
+              "instructions": "Run in PowerShell with llama-server.exe on PATH. llama-server downloads and caches the named target and draft files from Hugging Face. The omitted load-mode flag retains default mmap behavior. Sampling — Target backend sampling: OFF; speculative draft backend sampling: ON; --temp=1.0; --top-k=20; --top-p=0.95; --min-p=0; --repeat-penalty=1; --presence-penalty=0",
+              "command": "llama-server.exe -hf \"unsloth/Qwen3.5-9B-MTP-GGUF\" `\n  -hff \"Qwen3.5-9B-UD-Q4_K_XL.gguf\" `\n  --mmproj-url \"https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/resolve/9716a636ee4bddc3fed678220b7a33dd2a4160ae/mmproj-F16.gguf\" `\n  --host 127.0.0.1 `\n  --port 9931 `\n  --batch-size 4096 `\n  --ubatch-size 512 `\n  --ctx-size 262144 `\n  --parallel 1 `\n  -ngl 999 `\n  --spec-type draft-mtp `\n  --spec-draft-n-max 3 `\n  --spec-draft-backend-sampling `\n  --temp 1.0 `\n  --top-k 20 `\n  --top-p 0.95 `\n  --min-p 0 `\n  --repeat-penalty 1 `\n  --presence-penalty 0",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"unsloth/Qwen3.5-9B-MTP-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"unsloth/Qwen3.5-9B-MTP-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "qwen/qwen3.5-9b/rtx-spark/windows/llama-cpp/17gb/q4-k-xl/vision-mtp"
         },
         {
           "model": "Gemma 4 26B-A4B",
@@ -55,7 +130,34 @@
           "decode_tps": 98.37,
           "prefill_tps": 1058.93,
           "e2e_s": 468.23,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b12182, CUDA 13.5 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.5-arm64.zip'; sha256 = 'f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca' },\n    @{ name = 'llama-b12182-bin-win-cuda-13.5-arm64.zip'; sha256 = '065ff9ec9c535713b5e4fb1645e39e4e7dd8f01c7b52201689c85e6f4d78ffc4' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b12182/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch MTP · n=3",
+              "instructions": "Run in PowerShell with llama-server.exe on PATH. llama-server downloads and caches the named target and draft files from Hugging Face. The omitted load-mode flag retains default mmap behavior. Sampling — Target backend sampling: OFF; speculative draft backend sampling: ON; --temp=1.0; --top-p=0.95; --top-k=64",
+              "command": "llama-server.exe -hf \"unsloth/gemma-4-26B-A4B-it-GGUF\" `\n  -hff \"gemma-4-26B-A4B-it-UD-Q4_K_M.gguf\" `\n  --mmproj-url \"https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/mmproj-F16.gguf\" `\n  --host 127.0.0.1 `\n  --port 9931 `\n  --batch-size 2048 `\n  --ubatch-size 1024 `\n  --ctx-size 262144 `\n  --parallel 1 `\n  -ngl 999 `\n  --spec-type draft-mtp `\n  --spec-draft-n-max 3 `\n  -hfrd \"unsloth/gemma-4-26B-A4B-it-GGUF\" `\n  --spec-draft-model \"mtp-gemma-4-26B-A4B-it.gguf\" `\n  --spec-draft-backend-sampling `\n  --temp 1.0 `\n  --top-p 0.95 `\n  --top-k 64",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"unsloth/gemma-4-26B-A4B-it-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"unsloth/gemma-4-26B-A4B-it-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "google/gemma-4-26b-a4b/rtx-spark/windows/llama-cpp/26gb/q4-k-m/vision-mtp"
         },
         {
           "model": "flint",
@@ -65,7 +167,34 @@
           "decode_tps": 78.46,
           "prefill_tps": 685.86,
           "e2e_s": 606.94,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b11803, CUDA 13.4 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.4-arm64.zip'; sha256 = '642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774' },\n    @{ name = 'llama-b11803-bin-win-cuda-13.4-arm64.zip'; sha256 = 'a2b33544fd9dc16d83b58e15ae938c8a3891bc60ebea80e34195593ed441e049' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b11803/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch Flint",
+              "instructions": "Run in PowerShell 7.3 or newer from the extracted b11803 directory. llama-server downloads the specified target GGUF using its normal cache.",
+              "command": ".\\llama-server.exe `\n  -hf unsloth/flint-GGUF `\n  -hff flint-UD-Q4_K_XL.gguf `\n  --port 9931 `\n  -ngl 999 `\n  --ctx-size 98304 `\n  --batch-size 512 `\n  --ubatch-size 512 `\n  -fa on `\n  --parallel 1 `\n  --chat-template-kwargs '{\"enable_thinking\":true}' `\n  --fit off `\n  --backend-sampling `\n  --temp 0",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"unsloth/flint-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"unsloth/flint-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "recursivesi/flint/rtx-spark/windows/llama-cpp/q4-k-xl"
         },
         {
           "model": "Nemotron-3.5-Lightning-30B-A3B",
@@ -75,7 +204,34 @@
           "decode_tps": 91.75,
           "prefill_tps": 943.45,
           "e2e_s": 441.88,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b12182, CUDA 13.5 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.5-arm64.zip'; sha256 = 'f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca' },\n    @{ name = 'llama-b12182-bin-win-cuda-13.5-arm64.zip'; sha256 = '065ff9ec9c535713b5e4fb1645e39e4e7dd8f01c7b52201689c85e6f4d78ffc4' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b12182/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch MTP · n=2",
+              "instructions": "Run in PowerShell with llama-server.exe on PATH. llama-server downloads and caches the named target and draft files from Hugging Face. The omitted load-mode flag retains default mmap behavior. Sampling — Target backend sampling: OFF; speculative draft backend sampling: OFF; --temp=1.0; --top-p=0.95",
+              "command": "llama-server.exe -hf \"unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF\" `\n  -hff \"NVIDIA-Nemotron-3.5-Lightning-30B-A3B-UD-Q4_K_XL.gguf\" `\n  --no-mmproj `\n  --host 127.0.0.1 `\n  --port 9931 `\n  --batch-size 4096 `\n  --ubatch-size 4096 `\n  --ctx-size 262144 `\n  --parallel 1 `\n  -ngl 999 `\n  --spec-type draft-mtp `\n  --spec-draft-n-max 2 `\n  --no-spec-draft-backend-sampling `\n  --temp 1.0 `\n  --top-p 0.95",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "nvidia/nemotron-3.5-lightning-30b-a3b/rtx-spark/windows/llama-cpp/32gb/q4-k-xl/mtp"
         },
         {
           "model": "Qwen3.6-35B-A3B",
@@ -85,7 +241,34 @@
           "decode_tps": 97.4,
           "prefill_tps": 918.61,
           "e2e_s": 438.1,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b11901, CUDA 13.4 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.4-arm64.zip'; sha256 = '642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774' },\n    @{ name = 'llama-b11901-bin-win-cuda-13.4-arm64.zip'; sha256 = 'e411c1133bbddace79cdf18e214a73964fb171142d262f02cb5f1e4f8f03508b' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b11901/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch MTP · n=2",
+              "instructions": "Run in PowerShell with llama-server.exe on PATH. llama-server downloads and caches the named target and draft files from Hugging Face. The omitted load-mode flag retains default mmap behavior. Sampling — Target backend sampling: OFF; speculative draft backend sampling: ON; --temp=1.0; --top-p=0.95; --top-k=20; --min-p=0.0; --presence-penalty=0.0; --repeat-penalty=1.0",
+              "command": "llama-server.exe -hf \"unsloth/Qwen3.6-35B-A3B-MTP-GGUF\" `\n  -hff \"Qwen3.6-35B-A3B-UD-Q4_K_M.gguf\" `\n  --mmproj-url \"https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/resolve/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/mmproj-F16.gguf\" `\n  --host 127.0.0.1 `\n  --port 9931 `\n  --batch-size 4096 `\n  --ubatch-size 4096 `\n  --ctx-size 262144 `\n  --parallel 1 `\n  -ngl 999 `\n  --spec-type draft-mtp `\n  --spec-draft-n-max 2 `\n  --spec-draft-backend-sampling `\n  --temp 1.0 `\n  --top-p 0.95 `\n  --top-k 20 `\n  --min-p 0.0 `\n  --presence-penalty 0.0 `\n  --repeat-penalty 1.0",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"unsloth/Qwen3.6-35B-A3B-MTP-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"unsloth/Qwen3.6-35B-A3B-MTP-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "qwen/qwen3.6-35b-a3b/rtx-spark/windows/llama-cpp/34gb/q4-k-m/vision-mtp"
         },
         {
           "model": "Muse-Glimmer-30B",
@@ -96,7 +279,34 @@
           "prefill_tps": 437.27,
           "e2e_s": 748.22,
           "status": "ok",
-          "note": "E2E 為參考值：AgentPerf 以不帶 --tool-choice none 的方式量測，168/168 turns 成功。帶該參數時 llama.cpp b12182 無法解析這個模型輸出的工具呼叫。"
+          "note": "E2E 為參考值：AgentPerf 以不帶 --tool-choice none 的方式量測，168/168 turns 成功。帶該參數時 llama.cpp b12182 無法解析這個模型輸出的工具呼叫。",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b12182, CUDA 13.5 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.5-arm64.zip'; sha256 = 'f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca' },\n    @{ name = 'llama-b12182-bin-win-cuda-13.5-arm64.zip'; sha256 = '065ff9ec9c535713b5e4fb1645e39e4e7dd8f01c7b52201689c85e6f4d78ffc4' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b12182/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch DFlash · n=15",
+              "instructions": "Run in PowerShell with llama-server.exe on PATH. llama-server downloads and caches the named target and draft files from Hugging Face. The omitted load-mode flag retains default mmap behavior. Sampling — Target backend sampling: OFF; speculative draft backend sampling: OFF; --temp=1.0; --top-p=0.95; --top-k=64",
+              "command": "llama-server.exe -hf \"meta-models/Muse-Glimmer-30B-GGUF\" `\n  -hff \"Muse-Glimmer-30B-KQuant-17GB-Q4_K_M.gguf\" `\n  --mmproj-url \"https://huggingface.co/meta-models/Muse-Glimmer-30B-GGUF/resolve/70bf1b61ac09f91b24d39038091b41c582bc5d7a/mmproj-Muse-Glimmer-30B-Q4_K_M.gguf\" `\n  --host 127.0.0.1 `\n  --port 9931 `\n  --batch-size 2048 `\n  --ubatch-size 512 `\n  --ctx-size 131072 `\n  --parallel 1 `\n  -ngl 999 `\n  --spec-type draft-dflash `\n  --spec-draft-n-max 15 `\n  -hfrd \"meta-models/Muse-Glimmer-30B-GGUF\" `\n  --spec-draft-model \"dflash-Muse-Glimmer-30B-Q4_K_M.gguf\" `\n  --no-spec-draft-backend-sampling `\n  --temp 1.0 `\n  --top-p 0.95 `\n  --top-k 64",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"meta-models/Muse-Glimmer-30B-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"meta-models/Muse-Glimmer-30B-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "meta/muse-glimmer-30b/rtx-spark/windows/llama-cpp/24gb/q4-k-m/vision-dflash"
         },
         {
           "model": "Qwen3.8-27B",
@@ -106,7 +316,34 @@
           "decode_tps": 38.11,
           "prefill_tps": 437.63,
           "e2e_s": 867.26,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b12182, CUDA 13.5 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.5-arm64.zip'; sha256 = 'f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca' },\n    @{ name = 'llama-b12182-bin-win-cuda-13.5-arm64.zip'; sha256 = '065ff9ec9c535713b5e4fb1645e39e4e7dd8f01c7b52201689c85e6f4d78ffc4' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b12182/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch DFlash · n=7",
+              "instructions": "Run in PowerShell with llama-server.exe on PATH. llama-server downloads and caches the named target and draft files from Hugging Face. The omitted load-mode flag retains default mmap behavior. Sampling — Target backend sampling: OFF; speculative draft backend sampling: ON; --temp=1.0; --top-p=0.95; --top-k=20; --min-p=0.0; --presence-penalty=0.0; --repeat-penalty=1.0",
+              "command": "llama-server.exe -hf \"unsloth/Qwen3.8-27B-GGUF\" `\n  -hff \"Qwen3.8-27B-UD-Q4_K_M.gguf\" `\n  --mmproj-url \"https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4ca720788d1e01f1bff70c033e0d0028fd02e502/mmproj-F16.gguf\" `\n  --host 127.0.0.1 `\n  --port 9931 `\n  --batch-size 4096 `\n  --ubatch-size 512 `\n  --ctx-size 262144 `\n  --parallel 1 `\n  -ngl 999 `\n  --spec-type draft-dflash `\n  --spec-draft-n-max 7 `\n  -hfrd \"incoai/Qwen3.8-27B-DFlash2-GGUF\" `\n  --spec-draft-model \"Qwen3.8-27B-DFlash2-Q4_K_M.gguf\" `\n  --spec-draft-backend-sampling `\n  --temp 1.0 `\n  --top-p 0.95 `\n  --top-k 20 `\n  --min-p 0.0 `\n  --presence-penalty 0.0 `\n  --repeat-penalty 1.0",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"unsloth/Qwen3.8-27B-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"unsloth/Qwen3.8-27B-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "qwen/qwen3.8-27b/rtx-spark/windows/llama-cpp/36gb/q4-k-m/vision-dflash"
         },
         {
           "model": "Nemotron-3.5-Bolt-74B-A9B",
@@ -116,7 +353,34 @@
           "decode_tps": 99.84,
           "prefill_tps": 478.48,
           "e2e_s": 520.76,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b11669, CUDA 13.4 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.4-arm64.zip'; sha256 = '642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774' },\n    @{ name = 'llama-b11669-bin-win-cuda-13.4-arm64.zip'; sha256 = '6759d52197bef2955807c53778dc045110ac4e8677c4f113edad9fe5f8e9e97f' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b11669/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch LiLiCorr · n=7",
+              "instructions": "Run in PowerShell. llama-server downloads and caches the Hugging Face files. Sampling — --temp 1.0; --top-p 0.95",
+              "command": "llama-server.exe -hf \"nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF\" `\n  -hff \"NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf\" `\n  --mmproj-url \"https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF/resolve/main/mmproj-NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf\" `\n  --batch-size 4096 `\n  --ubatch-size 2048 `\n  --ctx-size 262144 `\n  --parallel 1 `\n  -ngl 999 `\n  --spec-type draft-dflash `\n  --spec-draft-n-max 7 `\n  -hfrd \"nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-LiLiCorr-GGUF\" `\n  --spec-draft-model \"NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-LiLiCorr.gguf\" `\n  --spec-draft-ngl 999 `\n  --temp 1.0 `\n  --port 9931",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "nvidia/nemotron-3.5-bolt-74b-a9b/rtx-spark/windows/llama-cpp/30gb/iq2/vision-dflash-256k"
         },
         {
           "model": "Nemotron-3.5-Super-VL-120B-A12B",
@@ -126,7 +390,34 @@
           "decode_tps": 45.78,
           "prefill_tps": 289.96,
           "e2e_s": 1144.68,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b11669, CUDA 13.4 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.4-arm64.zip'; sha256 = '642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774' },\n    @{ name = 'llama-b11669-bin-win-cuda-13.4-arm64.zip'; sha256 = '6759d52197bef2955807c53778dc045110ac4e8677c4f113edad9fe5f8e9e97f' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b11669/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch LiLiCorr · n=5",
+              "instructions": "Run in PowerShell. llama-server downloads and caches the Hugging Face files. Sampling — --temp 1.0; --top-p 0.95",
+              "command": ".\\llama-server.exe -hf \"lmstudio-community/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF\" `\n  -hff \"NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-Q4_K_M-00001-of-00002.gguf\" `\n  --mmproj-url \"https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF/resolve/main/mmproj-BF16.gguf\" `\n  --batch-size 4096 `\n  --ubatch-size 4096 `\n  --ctx-size 262144 `\n  --parallel 1 `\n  -ngl 999 `\n  --spec-type draft-dflash `\n  --spec-draft-n-max 5 `\n  --temp 1.0 `\n  --fit off `\n  --port 9931 `\n  -hfrd \"unsloth/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF\" `\n  --spec-draft-model \"LiLiCorr/lilicorr-NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4.gguf\" `\n  --spec-draft-ngl 999",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"lmstudio-community/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"lmstudio-community/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "nvidia/nemotron-3.5-super-vl-120b-a12b/rtx-spark/windows/llama-cpp/q4-k-m/vision-lilicorr"
         },
         {
           "model": "Qwen3.8-Flash-Next",
@@ -136,9 +427,45 @@
           "decode_tps": 37.72,
           "prefill_tps": 336.04,
           "e2e_s": 971.57,
-          "status": "ok"
+          "status": "ok",
+          "commands": [
+            {
+              "label": "Download llama.cpp",
+              "instructions": "Pinned to b11901, CUDA 13.4 (arm64). Downloads both archives and checks each against its recorded SHA-256 before extracting either, then leaves you in the extracted folder with it added to PATH for this session.",
+              "command": "&{\n  $ErrorActionPreference = 'Stop'\n  cd $HOME\n  $null = mkdir -Force llama-cuda\n  cd .\\llama-cuda\n\n  $assets = @(\n    @{ name = 'cudart-llama-bin-win-cuda-13.4-arm64.zip'; sha256 = '642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774' },\n    @{ name = 'llama-b11901-bin-win-cuda-13.4-arm64.zip'; sha256 = 'e411c1133bbddace79cdf18e214a73964fb171142d262f02cb5f1e4f8f03508b' }\n  )\n\n  foreach ($asset in $assets) {\n    $url = \"https://github.com/ggml-org/llama.cpp/releases/download/b11901/$($asset.name)\"\n    Invoke-WebRequest -Uri $url -OutFile $asset.name\n    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $asset.name).Hash.ToLower()\n    if ($actual -ne $asset.sha256) {\n      $assets | ForEach-Object { Remove-Item -LiteralPath $_.name -Force -ErrorAction SilentlyContinue }\n      throw \"Checksum mismatch for $($asset.name): expected $($asset.sha256), got $actual. The downloads were deleted and nothing was extracted.\"\n    }\n  }\n\n  foreach ($asset in $assets) {\n    Expand-Archive $asset.name .\\llama -Force\n  }\n\n  cd .\\llama\n  $env:PATH = \"$PWD;$env:PATH\"\n}",
+              "open": false
+            },
+            {
+              "label": "Launch MTP · n=3",
+              "instructions": "Run in PowerShell from the extracted b11901 directory. llama-server downloads the specified target shards, Q8_0 MTP head and BF16 projector using its normal cache. Sampling — --temp=1.0; --top-p=0.95; --top-k=20; --min-p=0.0; --presence-penalty=0.0; --repeat-penalty=1.0",
+              "command": ".\\llama-server.exe -hf \"unsloth/Qwen3.8-Flash-Next-GGUF\" `\n  -hff \"UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf\" `\n  --mmproj-url \"https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/resolve/38bb39ee97821de2c9009abb7e93950eec396e66/mmproj-BF16.gguf\" `\n  --host 127.0.0.1 `\n  --port 9931 `\n  --batch-size 2048 `\n  --ubatch-size 512 `\n  --ctx-size 262144 `\n  --parallel 1 `\n  -fa on `\n  -lzm on `\n  --temp 1.0 `\n  --top-p 0.95 `\n  --top-k 20 `\n  --min-p 0.0 `\n  --presence-penalty 0.0 `\n  --repeat-penalty 1.0 `\n  --spec-type draft-mtp `\n  --spec-draft-n-max 3 `\n  -hfrd \"ggml-org/Qwen3.8-Flash-Next-GGUF\" `\n  --spec-draft-model \"mtp-Qwen3.8-Flash-Next-Q8_0.gguf\"",
+              "open": true
+            },
+            {
+              "label": "Test the endpoint",
+              "instructions": "Send a sample chat-completions request to the running server.",
+              "command": "'{\"model\":\"unsloth/Qwen3.8-Flash-Next-GGUF\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}' | curl.exe 'http://127.0.0.1:9931/v1/chat/completions' -H 'Content-Type: application/json' --data-binary '@-'",
+              "open": false
+            },
+            {
+              "label": "Test the endpoint (Python)",
+              "instructions": "",
+              "command": "from openai import OpenAI\n\nclient = OpenAI(base_url=\"http://127.0.0.1:9931/v1\", api_key=\"EMPTY\")\nresp = client.chat.completions.create(\n    model=\"unsloth/Qwen3.8-Flash-Next-GGUF\",\n    messages=[{\"role\": \"user\", \"content\": \"Hello\"}],\n)\nprint(resp.choices[0].message.content)",
+              "open": false
+            }
+          ],
+          "source_recipe": "qwen/qwen3.8-flash-next/rtx-spark/windows/llama-cpp/78gb/iq4-xs/vision-mtp"
         }
-      ]
+      ],
+      "commands_source": {
+        "name": "NVIDIA/local-ai-inference-recipes",
+        "url": "https://github.com/NVIDIA/local-ai-inference-recipes",
+        "file": "catalog.json",
+        "commit": "acef2a320c22eb3e1b530e5315253c0dc8932d25",
+        "retrieved": "2026-12-05",
+        "license": "Apache-2.0",
+        "note": "ASUS measurements loaded each model from a local file with -m instead of downloading it; all other parameters are unchanged."
+      }
     }
   ]
 }

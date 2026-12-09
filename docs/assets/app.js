@@ -116,6 +116,58 @@
     return el('div', {}, [el('dt', { text: label }), el('dd', long ? { class: 'long', text: value } : { text: value })]);
   }
 
+  function copyText(text, button) {
+    function done() {
+      button.textContent = 'Copied';
+      setTimeout(function () { button.textContent = 'Copy'; }, 1500);
+    }
+    function fallback() {
+      var area = el('textarea', {});
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); done(); } catch (e) { button.textContent = 'Copy failed'; }
+      document.body.removeChild(area);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function renderCommands(r, c) {
+    var box = $('commands');
+    box.textContent = '';
+    (r.commands || []).forEach(function (item) {
+      var button = el('button', { type: 'button', class: 'copy', text: 'Copy' });
+      button.addEventListener('click', function () { copyText(item.command, button); });
+      var block = el('details', { class: 'cmd' }, [
+        el('summary', { text: item.label }),
+        el('div', { class: 'cmd-body' }, [
+          item.instructions ? el('p', { class: 'cmd-text', text: item.instructions }) : null,
+          el('div', { class: 'code' }, [el('pre', {}, [el('code', { text: item.command })]), button])
+        ])
+      ]);
+      if (item.open) block.setAttribute('open', '');
+      box.appendChild(block);
+    });
+
+    var source = c.commands_source;
+    var line = $('commands-source');
+    line.textContent = '';
+    line.hidden = !(source && (r.commands || []).length);
+    if (line.hidden) return;
+    line.appendChild(document.createTextNode('Commands from '));
+    line.appendChild(el('a', { href: source.url, text: source.name }));
+    line.appendChild(document.createTextNode(
+      ' (' + [source.file, source.license, source.retrieved && 'retrieved ' + source.retrieved].filter(Boolean).join(', ') + '). ' +
+      (source.note || '')
+    ));
+  }
+
   function render() {
     var c = config();
     var r = result();
@@ -149,6 +201,8 @@
     $('selected-title').textContent = [hw().name, env.os, r.backend, r.recipe].filter(Boolean).join(' · ');
     $('note').hidden = !r.note;
     $('note').textContent = r.note || '';
+
+    renderCommands(r, c);
 
     $('measured').textContent = ['Measured ' + (c.measured || ''), hw().name].join(' · ');
 

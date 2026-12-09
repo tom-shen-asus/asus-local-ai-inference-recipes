@@ -68,3 +68,17 @@ python3 -m http.server 8000
 ```
 
 然後開 `http://localhost:8000`。
+
+## 指令的來源
+
+每個模型的下載、啟動、測試指令（`gr1x.json` 裡的 `commands` 欄位）取自 NVIDIA/local-ai-inference-recipes 的 `catalog.json`（Apache-2.0）。
+來源、版權聲明與修改說明寫在 `THIRD_PARTY_NOTICES.md`，授權全文在 `LICENSES/`。這兩個檔案請保留在倉庫裡。
+
+新增硬體時，`commands` 是選填欄位；沒有這個欄位的模型不會顯示指令區塊。格式：
+
+```json
+"commands": [
+  { "label": "Launch", "instructions": "說明文字（選填）", "command": "llama-server.exe …", "open": true }
+]
+```
+
