@@ -1,99 +1,136 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ASUS Local AI 實測數據</title>
+<title>ASUS Local AI Inference Recipes</title>
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-<a class="skip" href="#main">跳到內容</a>
+<a class="skip" href="#main">Skip to content</a>
 
 <div class="bar">
   <div class="bar-in">
-    <span class="brand">ASUS Local AI 實測數據</span>
-    <button class="theme-btn" id="theme-btn" type="button">切換深色／淺色</button>
+    <a class="brand" href="index.html">ASUS Local AI Inference Recipes</a>
+    <nav class="nav" aria-label="Site">
+      <a href="index.html" aria-current="page">Home</a>
+      <a id="repo-link" href="https://github.com/tom-shen-asus/asus-local-ai-inference-recipes">Repository</a>
+      <button class="theme-btn" id="theme-btn" type="button" aria-label="Switch light or dark theme">☾</button>
+    </nav>
   </div>
 </div>
 
 <main id="main" class="wrap">
 
   <h1>Run Models Optimally On Your Local ASUS AI System</h1>
-  <p class="lead" id="lead">讀取中…</p>
 
-  <section class="picker" aria-label="選擇硬體與模型">
+  <section class="picker" aria-label="Choose a configuration">
     <div class="field">
-      <label for="hardware">硬體</label>
+      <label for="hardware">Hardware</label>
       <select id="hardware"></select>
     </div>
-    <div class="field">
-      <span class="label" id="memory-label">記憶體</span>
-      <div class="segments" id="memory" role="group" aria-labelledby="memory-label"></div>
-    </div>
-    <div class="field grow">
-      <label for="model">模型</label>
+    <div class="field wide">
+      <label for="model">Model</label>
       <select id="model"></select>
     </div>
-  </section>
-
-  <section class="result" id="result" aria-live="polite" hidden>
-    <div class="result-head">
-      <div>
-        <h2 id="model-name"></h2>
-        <p class="recipe"><code id="model-recipe"></code></p>
-      </div>
-      <span class="status" id="model-status"></span>
+    <div class="field">
+      <label for="memory">Memory config (GB)</label>
+      <select id="memory"></select>
     </div>
-
-    <div class="metrics">
-      <div class="metric">
-        <div class="metric-label">Decode <span class="hint">越高越好</span></div>
-        <div class="metric-value"><span id="m-decode"></span><small>tok/s</small></div>
-        <div class="metric-sub" id="b-decode"></div>
-      </div>
-      <div class="metric">
-        <div class="metric-label">Prefill <span class="hint">越高越好</span></div>
-        <div class="metric-value"><span id="m-prefill"></span><small>tok/s</small></div>
-        <div class="metric-sub" id="b-prefill"></div>
-      </div>
-      <div class="metric">
-        <div class="metric-label">E2E 完成時間 <span class="hint">越低越好</span></div>
-        <div class="metric-value"><span id="m-e2e"></span><small>s</small></div>
-        <div class="metric-sub" id="b-e2e"></div>
-      </div>
+    <div class="field">
+      <label for="os">OS</label>
+      <select id="os"></select>
     </div>
-
-    <p class="note" id="model-note" hidden></p>
-
-    <h3>量測環境</h3>
-    <ul class="chips" id="env"></ul>
-  </section>
-
-  <section class="card" id="table-card" hidden>
-    <div class="card-head">
-      <h2 id="table-title"></h2>
-      <p class="hint">點模型名稱可以切換上方顯示的結果</p>
-    </div>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th class="num">#</th>
-            <th>模型 · recipe</th>
-            <th>Backend</th>
-            <th class="num">Decode (tok/s)</th>
-            <th class="num">Prefill (tok/s)</th>
-            <th class="num">E2E (s)</th>
-            <th>狀態</th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
+    <div class="field">
+      <label for="backend">Backend</label>
+      <select id="backend"></select>
     </div>
   </section>
+
+  <p class="message" id="message" role="status">Loading…</p>
+
+  <div id="content" hidden>
+
+    <section class="summary">
+      <div class="hw">
+        <div class="hw-line">
+          <h2 id="hw-name"></h2>
+          <div class="segments" id="memory-buttons" role="group" aria-label="Memory config"></div>
+          <span class="unit">GB</span>
+        </div>
+        <p id="hw-count"></p>
+      </div>
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">Decode Throughput</div>
+          <div class="metric-value"><span id="m-decode"></span><small>tok/s</small></div>
+          <div class="metric-sub" id="b-decode"></div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Prefill Throughput</div>
+          <div class="metric-value"><span id="m-prefill"></span><small>tok/s</small></div>
+          <div class="metric-sub" id="b-prefill"></div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">E2E Completion Time</div>
+          <div class="metric-value"><span id="m-e2e"></span><small>s</small></div>
+          <div class="metric-sub" id="b-e2e"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="columns">
+      <div class="card details">
+        <h3>Recipe details</h3>
+        <dl id="details"></dl>
+      </div>
+
+      <div class="card selected">
+        <h3>Selected recipe</h3>
+        <p class="selected-title" id="selected-title"></p>
+        <p class="note" id="note" hidden></p>
+
+        <h3 class="spaced">Measured performance</h3>
+        <p class="measured" id="measured"></p>
+        <div class="scroll">
+          <table class="perf">
+            <thead><tr><th>Metric</th><th class="num">Result</th><th>Workload</th></tr></thead>
+            <tbody id="perf-rows"></tbody>
+          </table>
+        </div>
+        <ul class="chips" id="env"></ul>
+      </div>
+    </section>
+
+    <section class="card all">
+      <div class="card-head">
+        <h3 id="all-title"></h3>
+        <p class="hint">Select a model name to show it above</p>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th>Model · recipe</th>
+              <th>Backend</th>
+              <th class="num">Decode (tok/s)</th>
+              <th class="num">Prefill (tok/s)</th>
+              <th class="num">E2E (s)</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
 
   <footer>
-    資料來自 <code>docs/data/</code> 裡的 JSON，全部是 ASUS 自行量測的結果。
+    <a href="https://github.com/tom-shen-asus/asus-local-ai-inference-recipes">Repository</a>
+    <span id="footer-count"></span>
+    <span>All results measured by ASUS.</span>
   </footer>
 
 </main>

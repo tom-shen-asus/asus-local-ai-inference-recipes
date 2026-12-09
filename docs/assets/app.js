@@ -1,11 +1,12 @@
-// 讀 docs/data/index.json 列出的每一台硬體，依選到的硬體、記憶體、模型顯示結果。
-// 要新增硬體：把新的 JSON 放進 docs/data/，再把檔名加進 index.json。
+// Reads every hardware file listed in docs/data/index.json and shows the result
+// for the selected Hardware / Model / Memory / OS / Backend.
+// To add a machine: put its JSON in docs/data/ and add the file name to index.json.
 (function () {
   'use strict';
 
   var THEME_KEY = 'asus-local-ai-theme';
   var hardware = [];
-  var state = { hw: 0, config: 0, model: 0 };
+  var state = { hw: 0, memory: null, os: null, backend: null, model: 0 };
 
   function $(id) { return document.getElementById(id); }
 
@@ -20,194 +21,244 @@
     return node;
   }
 
+  function unique(list) {
+    return list.filter(function (item, i) { return list.indexOf(item) === i; });
+  }
+
   function number(value) {
     if (typeof value !== 'number') return '—';
     return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function statusKind(text) {
-    if (/^(完成|通過|pass|ok)$/i.test(text || '')) return 'ok';
-    if (/^(失敗|未完成|fail|error)$/i.test(text || '')) return 'fail';
+    if (/^(ok|pass|完成|通過)$/i.test(text || '')) return 'ok';
+    if (/^(fail|failed|error|失敗|未完成)$/i.test(text || '')) return 'fail';
     return '';
   }
 
   function getJson(path) {
     return fetch(path + '?t=' + Date.now(), { cache: 'no-store' }).then(function (res) {
-      if (!res.ok) throw new Error(path + ' 讀取失敗（HTTP ' + res.status + '）');
+      if (!res.ok) throw new Error(path + ' (HTTP ' + res.status + ')');
       return res.json();
     });
   }
 
-  // ---------- 目前選到的資料 ----------
+  // ---------- what the current selection points at ----------
 
-  function currentHw() { return hardware[state.hw]; }
-  function currentConfig() { return currentHw().configs[state.config]; }
-  function currentResult() { return currentConfig().results[state.model]; }
+  function hw() { return hardware[state.hw]; }
+  function osOf(config) { return (config.environment && config.environment.os) || 'Unknown'; }
 
-  // ---------- 畫面 ----------
+  function memories() {
+    return unique(hw().configs.map(function (c) { return c.memory_gb; }))
+      .sort(function (a, b) { return b - a; });
+  }
+  function systems() {
+    return unique(hw().configs
+      .filter(function (c) { return c.memory_gb === state.memory; })
+      .map(osOf));
+  }
+  function config() {
+    return hw().configs.filter(function (c) {
+      return c.memory_gb === state.memory && osOf(c) === state.os;
+    })[0];
+  }
+  function backends() {
+    return unique(config().results.map(function (r) { return r.backend || 'Unknown'; }));
+  }
+  function results() {
+    return config().results.filter(function (r) { return (r.backend || 'Unknown') === state.backend; });
+  }
+  function result() { return results()[state.model]; }
 
-  function fillHardware() {
-    var select = $('hardware');
-    select.textContent = '';
-    hardware.forEach(function (hw, i) {
-      select.appendChild(el('option', { value: String(i), text: hw.name }));
-    });
-    select.value = String(state.hw);
+  // Keep each choice valid after the one before it changes.
+  function settle() {
+    if (memories().indexOf(state.memory) === -1) state.memory = memories()[0];
+    if (systems().indexOf(state.os) === -1) state.os = systems()[0];
+    if (backends().indexOf(state.backend) === -1) state.backend = backends()[0];
+    if (!result()) state.model = 0;
   }
 
-  function fillMemory() {
-    var box = $('memory');
+  // ---------- menus ----------
+
+  function fill(select, options, value) {
+    select.textContent = '';
+    options.forEach(function (option) {
+      select.appendChild(el('option', { value: String(option.value), text: option.text }));
+    });
+    select.value = String(value);
+  }
+
+  function fillMenus() {
+    fill($('hardware'), hardware.map(function (h, i) { return { value: i, text: h.name }; }), state.hw);
+    fill($('memory'), memories().map(function (m) { return { value: m, text: m + ' GB' }; }), state.memory);
+    fill($('os'), systems().map(function (s) { return { value: s, text: s }; }), state.os);
+    fill($('backend'), backends().map(function (b) { return { value: b, text: b }; }), state.backend);
+
+    var list = results();
+    fill($('model'), list.map(function (r, i) {
+      var repeated = list.filter(function (other) { return other.model === r.model; }).length > 1;
+      return { value: i, text: repeated ? r.model + ' (' + r.recipe + ')' : r.model };
+    }), state.model);
+
+    var box = $('memory-buttons');
     box.textContent = '';
-    currentHw().configs.forEach(function (config, i) {
-      var button = el('button', {
-        type: 'button',
-        'aria-pressed': String(i === state.config),
-        text: config.memory_gb + ' GB'
-      });
-      button.addEventListener('click', function () {
-        state.config = i;
-        state.model = 0;
-        fillMemory();
-        fillModels();
-        render();
-      });
+    memories().forEach(function (m) {
+      var button = el('button', { type: 'button', 'aria-pressed': String(m === state.memory), text: String(m) });
+      button.addEventListener('click', function () { state.memory = m; state.model = 0; update(); });
       box.appendChild(button);
     });
   }
 
-  function fillModels() {
-    var select = $('model');
-    select.textContent = '';
-    currentConfig().results.forEach(function (result, i) {
-      select.appendChild(el('option', { value: String(i), text: result.model + '　' + result.recipe }));
-    });
-    select.value = String(state.model);
+  // ---------- content ----------
+
+  function row(label, value, long) {
+    if (value === undefined || value === null || value === '') return null;
+    return el('div', {}, [el('dt', { text: label }), el('dd', long ? { class: 'long', text: value } : { text: value })]);
   }
 
-  function renderResult() {
-    var config = currentConfig();
-    var result = currentResult();
-    var bench = config.benchmarks || {};
-    var env = config.environment || {};
+  function render() {
+    var c = config();
+    var r = result();
+    var env = c.environment || {};
+    var bench = c.benchmarks || {};
+    var count = c.results.length;
 
-    $('model-name').textContent = result.model;
-    $('model-recipe').textContent = result.recipe;
-    $('model-status').textContent = result.status || '';
-    $('model-status').setAttribute('data-kind', statusKind(result.status));
+    $('hw-name').textContent = hw().name;
+    $('hw-count').textContent = count + (count === 1 ? ' model' : ' models') +
+      ' available on this hardware at ' + c.memory_gb + ' GB.';
 
-    $('m-decode').textContent = number(result.decode_tps);
-    $('m-prefill').textContent = number(result.prefill_tps);
-    $('m-e2e').textContent = number(result.e2e_s);
+    $('m-decode').textContent = number(r.decode_tps);
+    $('m-prefill').textContent = number(r.prefill_tps);
+    $('m-e2e').textContent = number(r.e2e_s);
     $('b-decode').textContent = bench.decode || '';
     $('b-prefill').textContent = bench.prefill || '';
     $('b-e2e').textContent = bench.e2e || '';
 
-    $('model-note').hidden = !result.note;
-    $('model-note').textContent = result.note || '';
+    var details = $('details');
+    details.textContent = '';
+    [
+      row('Model', r.model),
+      row('Recipe', r.recipe),
+      row('Backend', r.backend),
+      row('Backend version', r.backend_version),
+      row('Memory config', c.memory_gb + ' GB'),
+      row('OS', env.os),
+      row('Status', r.status)
+    ].forEach(function (node) { if (node) details.appendChild(node); });
 
-    var chips = [
-      currentHw().name,
-      env.platform,
-      config.memory_gb + ' GB',
+    $('selected-title').textContent = [hw().name, env.os, r.backend, r.recipe].filter(Boolean).join(' · ');
+    $('note').hidden = !r.note;
+    $('note').textContent = r.note || '';
+
+    $('measured').textContent = ['Measured ' + (c.measured || ''), hw().name].join(' · ');
+
+    var perf = $('perf-rows');
+    perf.textContent = '';
+    [
+      ['Decode Throughput', number(r.decode_tps) + ' tok/s', bench.decode],
+      ['Prefill Throughput', number(r.prefill_tps) + ' tok/s', bench.prefill],
+      ['E2E Completion Time', number(r.e2e_s) + ' s', bench.e2e]
+    ].forEach(function (item) {
+      perf.appendChild(el('tr', {}, [
+        el('td', { text: item[0] }),
+        el('td', { class: 'num', text: item[1] }),
+        el('td', { text: item[2] || '' })
+      ]));
+    });
+
+    var chips = $('env');
+    chips.textContent = '';
+    [
+      env.platform && '1× ' + env.platform,
+      c.memory_gb + ' GB',
       env.os,
-      env.driver && '驅動 ' + env.driver,
+      env.driver && 'Driver ' + env.driver,
       env.cuda && 'CUDA ' + env.cuda,
-      result.backend && result.backend + ' ' + (result.backend_version || ''),
-      config.measured && '量測 ' + config.measured
-    ];
-    var list = $('env');
-    list.textContent = '';
-    chips.forEach(function (text) { if (text) list.appendChild(el('li', { text: text.trim() })); });
+      r.backend && (r.backend + ' ' + (r.backend_version || '')).trim()
+    ].forEach(function (text) { if (text) chips.appendChild(el('li', { text: text })); });
 
-    $('result').hidden = false;
-  }
-
-  function renderTable() {
-    var config = currentConfig();
-    $('table-title').textContent = currentHw().name + ' · ' + config.memory_gb + ' GB 的全部模型';
-
+    $('all-title').textContent = hw().name + ' · ' + c.memory_gb + ' GB · all models';
     var body = $('rows');
     body.textContent = '';
-    config.results.forEach(function (result, i) {
-      var pick = el('button', { type: 'button', class: 'pick', text: result.model });
+    results().forEach(function (item, i) {
+      var pick = el('button', { type: 'button', class: 'pick', text: item.model });
       pick.addEventListener('click', function () {
         state.model = i;
-        $('model').value = String(i);
-        render();
-        $('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        update();
+        $('main').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
-      var row = el('tr', {}, [
+      var tr = el('tr', {}, [
         el('td', { class: 'num idx', text: String(i + 1) }),
-        el('td', {}, [pick, el('div', { class: 'sub' }, [el('code', { text: result.recipe })])]),
-        el('td', { text: ((result.backend || '') + ' ' + (result.backend_version || '')).trim() }),
-        el('td', { class: 'num', text: number(result.decode_tps) }),
-        el('td', { class: 'num', text: number(result.prefill_tps) }),
-        el('td', { class: 'num', text: number(result.e2e_s) + (result.note ? ' †' : '') }),
-        el('td', {}, [el('span', { class: 'status', 'data-kind': statusKind(result.status), text: result.status || '' })])
+        el('td', {}, [pick, el('div', { class: 'sub' }, [el('code', { text: item.recipe })])]),
+        el('td', { text: ((item.backend || '') + ' ' + (item.backend_version || '')).trim() }),
+        el('td', { class: 'num', text: number(item.decode_tps) }),
+        el('td', { class: 'num', text: number(item.prefill_tps) }),
+        el('td', { class: 'num', text: number(item.e2e_s) + (item.note ? ' †' : '') }),
+        el('td', {}, [el('span', { class: 'status', 'data-kind': statusKind(item.status), text: item.status || '' })])
       ]);
-      if (i === state.model) row.setAttribute('aria-current', 'true');
-      body.appendChild(row);
+      if (i === state.model) tr.setAttribute('aria-current', 'true');
+      body.appendChild(tr);
     });
-    $('table-card').hidden = false;
+
+    var total = 0;
+    hardware.forEach(function (h) {
+      h.configs.forEach(function (cfg) { total += cfg.results.length; });
+    });
+    $('footer-count').textContent = hardware.length + (hardware.length === 1 ? ' system' : ' systems') +
+      ' · ' + total + (total === 1 ? ' result' : ' results');
   }
 
-  function render() {
-    var config = currentConfig();
-    $('lead').textContent = currentHw().name + ' 在 ' + config.memory_gb + ' GB 下有 ' +
-      config.results.length + ' 個模型的實測結果。';
-    renderResult();
-    renderTable();
+  function update() {
+    settle();
+    fillMenus();
+    render();
   }
 
-  // ---------- 事件 ----------
+  // ---------- events ----------
 
   $('hardware').addEventListener('change', function () {
-    state.hw = Number(this.value);
-    state.config = 0;
-    state.model = 0;
-    fillMemory();
-    fillModels();
-    render();
+    state.hw = Number(this.value); state.memory = null; state.os = null; state.backend = null; state.model = 0;
+    update();
   });
-
-  $('model').addEventListener('change', function () {
-    state.model = Number(this.value);
-    render();
-  });
+  $('memory').addEventListener('change', function () { state.memory = Number(this.value); state.model = 0; update(); });
+  $('os').addEventListener('change', function () { state.os = this.value; state.model = 0; update(); });
+  $('backend').addEventListener('change', function () { state.backend = this.value; state.model = 0; update(); });
+  $('model').addEventListener('change', function () { state.model = Number(this.value); update(); });
 
   (function theme() {
     var root = document.documentElement;
     var saved = null;
-    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* 不能儲存就跟著系統 */ }
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* follow the system setting */ }
     if (saved) root.setAttribute('data-theme', saved);
     $('theme-btn').addEventListener('click', function () {
       var current = root.getAttribute('data-theme');
       var dark = current ? current === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
       var next = dark ? 'light' : 'dark';
       root.setAttribute('data-theme', next);
-      try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 同上 */ }
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* same */ }
     });
   })();
 
-  // ---------- 啟動 ----------
+  // ---------- start ----------
 
   getJson('data/index.json').then(function (index) {
     return Promise.all((index.hardware || []).map(function (file) { return getJson('data/' + file); }));
   }).then(function (list) {
-    hardware = list.filter(function (hw) {
-      return hw && Array.isArray(hw.configs) && hw.configs.length;
+    hardware = list.filter(function (h) {
+      return h && Array.isArray(h.configs) && h.configs.some(function (c) {
+        return Array.isArray(c.results) && c.results.length;
+      });
     });
-    if (!hardware.length) throw new Error('docs/data/ 裡還沒有任何硬體的資料');
-    hardware.forEach(function (hw) {
-      hw.configs.sort(function (a, b) { return b.memory_gb - a.memory_gb; });
+    if (!hardware.length) throw new Error('no hardware data in docs/data/');
+    hardware.forEach(function (h) {
+      h.configs = h.configs.filter(function (c) { return Array.isArray(c.results) && c.results.length; });
     });
-    fillHardware();
-    fillMemory();
-    fillModels();
-    render();
+    update();
+    $('message').hidden = true;
+    $('content').hidden = false;
   }).catch(function (err) {
-    $('lead').textContent = location.protocol === 'file:'
-      ? '直接用檔案開啟時讀不到資料。請從 GitHub Pages 的網址開啟，或在 docs 資料夾執行 python3 -m http.server 後開 http://localhost:8000。'
-      : '資料讀取失敗：' + err.message;
+    $('message').textContent = location.protocol === 'file:'
+      ? 'Data cannot be read when the file is opened directly. Open the GitHub Pages address, or run "python3 -m http.server" in the docs folder and open http://localhost:8000.'
+      : 'Could not load data: ' + err.message;
   });
 })();

@@ -25,7 +25,7 @@
           "decode_tps": 152.05,
           "prefill_tps": 2202.7,
           "e2e_s": 281.67,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Nemotron-3.5-Bolt-E4B",
@@ -35,7 +35,7 @@
           "decode_tps": 133.75,
           "prefill_tps": 1274.15,
           "e2e_s": 415.14,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Qwen3.5-9B",
@@ -45,7 +45,7 @@
           "decode_tps": 70.11,
           "prefill_tps": 1398.72,
           "e2e_s": 541.48,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Gemma 4 26B-A4B",
@@ -55,7 +55,7 @@
           "decode_tps": 98.37,
           "prefill_tps": 1058.93,
           "e2e_s": 468.23,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "flint",
@@ -65,7 +65,7 @@
           "decode_tps": 78.46,
           "prefill_tps": 685.86,
           "e2e_s": 606.94,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Nemotron-3.5-Lightning-30B-A3B",
@@ -75,7 +75,7 @@
           "decode_tps": 91.75,
           "prefill_tps": 943.45,
           "e2e_s": 441.88,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Qwen3.6-35B-A3B",
@@ -85,7 +85,7 @@
           "decode_tps": 97.4,
           "prefill_tps": 918.61,
           "e2e_s": 438.1,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Muse-Glimmer-30B",
@@ -95,8 +95,8 @@
           "decode_tps": 45.98,
           "prefill_tps": 437.27,
           "e2e_s": 748.22,
-          "status": "完成",
-          "note": "E2E 為參考值：AgentPerf 以不帶 --tool-choice none 的方式量測，168/168 turns 成功。llama.cpp b12182 在 none 模式下無法解析這個模型輸出的工具呼叫。"
+          "status": "ok",
+          "note": "E2E 為參考值：AgentPerf 以不帶 --tool-choice none 的方式量測，168/168 turns 成功。帶該參數時 llama.cpp b12182 無法解析這個模型輸出的工具呼叫。"
         },
         {
           "model": "Qwen3.8-27B",
@@ -106,7 +106,7 @@
           "decode_tps": 38.11,
           "prefill_tps": 437.63,
           "e2e_s": 867.26,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Nemotron-3.5-Bolt-74B-A9B",
@@ -116,7 +116,7 @@
           "decode_tps": 99.84,
           "prefill_tps": 478.48,
           "e2e_s": 520.76,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Nemotron-3.5-Super-VL-120B-A12B",
@@ -126,7 +126,7 @@
           "decode_tps": 45.78,
           "prefill_tps": 289.96,
           "e2e_s": 1144.68,
-          "status": "完成"
+          "status": "ok"
         },
         {
           "model": "Qwen3.8-Flash-Next",
@@ -136,7 +136,7 @@
           "decode_tps": 37.72,
           "prefill_tps": 336.04,
           "e2e_s": 971.57,
-          "status": "完成"
+          "status": "ok"
         }
       ]
     }
