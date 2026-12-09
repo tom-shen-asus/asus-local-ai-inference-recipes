@@ -111,9 +111,44 @@
 
   // ---------- content ----------
 
-  function row(label, value, long) {
+  // One row of the Recipe details list. An empty value still shows its label.
+  function detail(label, content, long) {
+    var dd = el('dd', long ? { class: 'long' } : {});
+    if (content) dd.appendChild(content);
+    return el('div', {}, [el('dt', { text: label }), dd]);
+  }
+  function text(value) {
     if (value === undefined || value === null || value === '') return null;
-    return el('div', {}, [el('dt', { text: label }), el('dd', long ? { class: 'long', text: value } : { text: value })]);
+    return document.createTextNode(String(value));
+  }
+  function code(value) {
+    return value ? el('code', { text: String(value) }) : null;
+  }
+  function safeUrl(url) {
+    return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '';
+  }
+  function link(item) {
+    if (!item || !item.label) return null;
+    var url = safeUrl(item.url);
+    return url ? el('a', { href: url, target: '_blank', rel: 'noopener', text: item.label }) : text(item.label);
+  }
+  // Turns "[label](https://…)" into links; everything else stays plain text.
+  function markdownLinks(source) {
+    var box = document.createElement('span');
+    var pattern = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+    var flat = String(source).replace(/\s*\n\s*/g, ' ');
+    var last = 0;
+    var match;
+    while ((match = pattern.exec(flat))) {
+      box.appendChild(document.createTextNode(flat.slice(last, match.index)));
+      var url = safeUrl(match[2]);
+      box.appendChild(url
+        ? el('a', { href: url, target: '_blank', rel: 'noopener', text: match[1] })
+        : document.createTextNode(match[1]));
+      last = match.index + match[0].length;
+    }
+    box.appendChild(document.createTextNode(flat.slice(last)));
+    return box;
   }
 
   function copyText(text, button) {
@@ -138,10 +173,9 @@
     }
   }
 
-  function renderCommands(r, c) {
-    var box = $('commands');
+  function fillCommandBlocks(box, list) {
     box.textContent = '';
-    (r.commands || []).forEach(function (item) {
+    (list || []).forEach(function (item) {
       var button = el('button', { type: 'button', class: 'copy', text: 'Copy' });
       button.addEventListener('click', function () { copyText(item.command, button); });
       var block = el('details', { class: 'cmd' }, [
@@ -154,6 +188,11 @@
       if (item.open) block.setAttribute('open', '');
       box.appendChild(block);
     });
+  }
+
+  function renderCommands(r, c) {
+    fillCommandBlocks($('commands'), r.commands);
+    fillCommandBlocks($('benchmark-commands'), r.benchmark_commands);
 
     var source = c.commands_source;
     var line = $('commands-source');
@@ -175,6 +214,14 @@
     var bench = c.benchmarks || {};
     var count = c.results.length;
 
+    var reference = hw().reference;
+    var refLink = $('reference-link');
+    refLink.hidden = !(reference && safeUrl(reference.url));
+    if (!refLink.hidden) {
+      refLink.href = reference.url;
+      refLink.textContent = reference.label || 'Reference';
+    }
+
     $('hw-name').textContent = hw().name;
     $('hw-count').textContent = count + (count === 1 ? ' model' : ' models') +
       ' available on this hardware at ' + c.memory_gb + ' GB.';
@@ -186,16 +233,22 @@
     $('b-prefill').textContent = bench.prefill || '';
     $('b-e2e').textContent = bench.e2e || '';
 
+    var det = r.details || {};
     var details = $('details');
     details.textContent = '';
     [
-      row('Model', r.model),
-      row('Recipe', r.recipe),
-      row('Backend', r.backend),
-      row('Backend version', r.backend_version),
-      row('Memory config', c.memory_gb + ' GB'),
-      row('OS', env.os),
-      row('Status', r.status)
+      detail('Execution', text(det.execution)),
+      detail('Backend version', text(r.backend_version)),
+      det.backend_min_version ? detail('Backend min version', text(det.backend_min_version)) : null,
+      detail('Peak GPU Memory', text(typeof det.peak_gpu_memory_gb === 'number' ? det.peak_gpu_memory_gb + ' GB' : '')),
+      detail('Checkpoint', link(det.checkpoint)),
+      detail('Draft model', link(det.draft_model)),
+      detail('Speculative Decoding', text(det.speculative_decoding)),
+      detail('Concurrency', text(det.concurrency)),
+      detail('Served model', code(det.served_model)),
+      detail('Port', text(det.port)),
+      det.notes ? detail('Notes', markdownLinks(det.notes), true) : null,
+      detail('Recipe ID', code(det.recipe_id))
     ].forEach(function (node) { if (node) details.appendChild(node); });
 
     $('selected-title').textContent = [hw().name, env.os, r.backend, r.recipe].filter(Boolean).join(' · ');

@@ -46,7 +46,23 @@
               "open": false
             }
           ],
-          "source_recipe": "liquidai/lfm3-1.7b/rtx-spark/windows/llama-cpp/q4-k-m"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": null,
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: LFM3-1.7B-Q4_K_M.gguf",
+              "url": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/b3f2ae5d73cd3c91bf40e8ba752c648aa05dffdf/LFM3-1.7B-Q4_K_M.gguf"
+            },
+            "draft_model": null,
+            "speculative_decoding": "",
+            "concurrency": 1,
+            "served_model": "LiquidAI/LFM3-1.7B-GGUF",
+            "port": 9931,
+            "notes": null,
+            "recipe_id": "liquidai/lfm3-1.7b/rtx-spark/windows/llama-cpp/q4-k-m"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Nemotron-3.5-Bolt-E4B",
@@ -83,7 +99,26 @@
               "open": false
             }
           ],
-          "source_recipe": "nvidia/nemotron-bolt-e4b/rtx-spark/windows/llama-cpp/q8-k-xl"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": null,
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q8_K_XL.gguf",
+              "url": "https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF/blob/main/NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q8_K_XL.gguf"
+            },
+            "draft_model": {
+              "label": "hf: Nemotron-3.5-Bolt-E4B-DFlash-BF16.gguf",
+              "url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB-DFlash/blob/main/Nemotron-3.5-Bolt-E4B-DFlash-BF16.gguf"
+            },
+            "speculative_decoding": "DFlash",
+            "concurrency": 1,
+            "served_model": "unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF",
+            "port": 9931,
+            "notes": null,
+            "recipe_id": "nvidia/nemotron-bolt-e4b/rtx-spark/windows/llama-cpp/q8-k-xl"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Qwen3.5-9B",
@@ -120,7 +155,23 @@
               "open": false
             }
           ],
-          "source_recipe": "qwen/qwen3.5-9b/rtx-spark/windows/llama-cpp/17gb/q4-k-xl/vision-mtp"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": "b11229",
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: Qwen3.5-9B-UD-Q4_K_XL.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/blob/main/Qwen3.5-9B-UD-Q4_K_XL.gguf"
+            },
+            "draft_model": null,
+            "speculative_decoding": "MTP",
+            "concurrency": 1,
+            "served_model": "unsloth/Qwen3.5-9B-MTP-GGUF",
+            "port": 9931,
+            "notes": "Projector: [mmproj-F16.gguf](https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/blob/9716a636ee4bddc3fed678220b7a33dd2a4160ae/mmproj-F16.gguf).",
+            "recipe_id": "qwen/qwen3.5-9b/rtx-spark/windows/llama-cpp/17gb/q4-k-xl/vision-mtp"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Gemma 4 26B-A4B",
@@ -157,7 +208,26 @@
               "open": false
             }
           ],
-          "source_recipe": "google/gemma-4-26b-a4b/rtx-spark/windows/llama-cpp/26gb/q4-k-m/vision-mtp"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": "b11229",
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
+              "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/blob/main/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf"
+            },
+            "draft_model": {
+              "label": "hf: mtp-gemma-4-26B-A4B-it.gguf",
+              "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/blob/main/mtp-gemma-4-26B-A4B-it.gguf"
+            },
+            "speculative_decoding": "MTP",
+            "concurrency": 1,
+            "served_model": "unsloth/gemma-4-26B-A4B-it-GGUF",
+            "port": 9931,
+            "notes": "Projector: [mmproj-F16.gguf](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/blob/c099eb48e663fd284577b04978a94ffccb261841/mmproj-F16.gguf).",
+            "recipe_id": "google/gemma-4-26b-a4b/rtx-spark/windows/llama-cpp/26gb/q4-k-m/vision-mtp"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "flint",
@@ -194,7 +264,23 @@
               "open": false
             }
           ],
-          "source_recipe": "recursivesi/flint/rtx-spark/windows/llama-cpp/q4-k-xl"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": null,
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: flint-UD-Q4_K_XL.gguf",
+              "url": "https://huggingface.co/unsloth/flint-GGUF/blob/main/flint-UD-Q4_K_XL.gguf"
+            },
+            "draft_model": null,
+            "speculative_decoding": "",
+            "concurrency": 1,
+            "served_model": "unsloth/flint-GGUF",
+            "port": 9931,
+            "notes": null,
+            "recipe_id": "recursivesi/flint/rtx-spark/windows/llama-cpp/q4-k-xl"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Nemotron-3.5-Lightning-30B-A3B",
@@ -231,7 +317,23 @@
               "open": false
             }
           ],
-          "source_recipe": "nvidia/nemotron-3.5-lightning-30b-a3b/rtx-spark/windows/llama-cpp/32gb/q4-k-xl/mtp"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": "b11229",
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: NVIDIA-Nemotron-3.5-Lightning-30B-A3B-UD-Q4_K_XL.gguf",
+              "url": "https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF/blob/main/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-UD-Q4_K_XL.gguf"
+            },
+            "draft_model": null,
+            "speculative_decoding": "MTP",
+            "concurrency": 1,
+            "served_model": "unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF",
+            "port": 9931,
+            "notes": null,
+            "recipe_id": "nvidia/nemotron-3.5-lightning-30b-a3b/rtx-spark/windows/llama-cpp/32gb/q4-k-xl/mtp"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Qwen3.6-35B-A3B",
@@ -268,7 +370,23 @@
               "open": false
             }
           ],
-          "source_recipe": "qwen/qwen3.6-35b-a3b/rtx-spark/windows/llama-cpp/34gb/q4-k-m/vision-mtp"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": "b11236",
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/blob/main/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+            },
+            "draft_model": null,
+            "speculative_decoding": "MTP",
+            "concurrency": 1,
+            "served_model": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF",
+            "port": 9931,
+            "notes": "Projector: [mmproj-F16.gguf](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/blob/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/mmproj-F16.gguf).",
+            "recipe_id": "qwen/qwen3.6-35b-a3b/rtx-spark/windows/llama-cpp/34gb/q4-k-m/vision-mtp"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Muse-Glimmer-30B",
@@ -279,7 +397,7 @@
           "prefill_tps": 437.27,
           "e2e_s": 748.22,
           "status": "ok",
-          "note": "E2E 為參考值：AgentPerf 以不帶 --tool-choice none 的方式量測，168/168 turns 成功。帶該參數時 llama.cpp b12182 無法解析這個模型輸出的工具呼叫。",
+          "note": "AgentPerf 以不帶 --tool-choice none 的方式執行：帶該參數時，llama.cpp b12182 無法解析這個模型輸出的工具呼叫，必定失敗。E2E 748.22 s 是此條件下的參考值，168/168 turns 成功。",
           "commands": [
             {
               "label": "Download llama.cpp",
@@ -306,7 +424,26 @@
               "open": false
             }
           ],
-          "source_recipe": "meta/muse-glimmer-30b/rtx-spark/windows/llama-cpp/24gb/q4-k-m/vision-dflash"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": "b11236",
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: Muse-Glimmer-30B-KQuant-17GB-Q4_K_M.gguf",
+              "url": "https://huggingface.co/meta-models/Muse-Glimmer-30B-GGUF/blob/main/Muse-Glimmer-30B-KQuant-17GB-Q4_K_M.gguf"
+            },
+            "draft_model": {
+              "label": "hf: dflash-Muse-Glimmer-30B-Q4_K_M.gguf",
+              "url": "https://huggingface.co/meta-models/Muse-Glimmer-30B-GGUF/blob/main/dflash-Muse-Glimmer-30B-Q4_K_M.gguf"
+            },
+            "speculative_decoding": "DFlash",
+            "concurrency": 1,
+            "served_model": "meta-models/Muse-Glimmer-30B-GGUF",
+            "port": 9931,
+            "notes": "Projector: [mmproj-Muse-Glimmer-30B-Q4_K_M.gguf](https://huggingface.co/meta-models/Muse-Glimmer-30B-GGUF/blob/70bf1b61ac09f91b24d39038091b41c582bc5d7a/mmproj-Muse-Glimmer-30B-Q4_K_M.gguf).",
+            "recipe_id": "meta/muse-glimmer-30b/rtx-spark/windows/llama-cpp/24gb/q4-k-m/vision-dflash"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Qwen3.8-27B",
@@ -343,7 +480,26 @@
               "open": false
             }
           ],
-          "source_recipe": "qwen/qwen3.8-27b/rtx-spark/windows/llama-cpp/36gb/q4-k-m/vision-dflash"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": "b11229",
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: Qwen3.8-27B-UD-Q4_K_M.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/main/Qwen3.8-27B-UD-Q4_K_M.gguf"
+            },
+            "draft_model": {
+              "label": "hf: Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+              "url": "https://huggingface.co/incoai/Qwen3.8-27B-DFlash2-GGUF/blob/main/Qwen3.8-27B-DFlash2-Q4_K_M.gguf"
+            },
+            "speculative_decoding": "DFlash",
+            "concurrency": 1,
+            "served_model": "unsloth/Qwen3.8-27B-GGUF",
+            "port": 9931,
+            "notes": "Projector: [mmproj-F16.gguf](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4ca720788d1e01f1bff70c033e0d0028fd02e502/mmproj-F16.gguf).",
+            "recipe_id": "qwen/qwen3.8-27b/rtx-spark/windows/llama-cpp/36gb/q4-k-m/vision-dflash"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Nemotron-3.5-Bolt-74B-A9B",
@@ -380,7 +536,26 @@
               "open": false
             }
           ],
-          "source_recipe": "nvidia/nemotron-3.5-bolt-74b-a9b/rtx-spark/windows/llama-cpp/30gb/iq2/vision-dflash-256k"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": null,
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf",
+              "url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF/blob/main/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf"
+            },
+            "draft_model": {
+              "label": "hf: NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-LiLiCorr.gguf",
+              "url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-LiLiCorr-GGUF/blob/main/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-LiLiCorr.gguf"
+            },
+            "speculative_decoding": "LiLiCorr",
+            "concurrency": 1,
+            "served_model": "nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF",
+            "port": 9931,
+            "notes": null,
+            "recipe_id": "nvidia/nemotron-3.5-bolt-74b-a9b/rtx-spark/windows/llama-cpp/30gb/iq2/vision-dflash-256k"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Nemotron-3.5-Super-VL-120B-A12B",
@@ -417,7 +592,26 @@
               "open": false
             }
           ],
-          "source_recipe": "nvidia/nemotron-3.5-super-vl-120b-a12b/rtx-spark/windows/llama-cpp/q4-k-m/vision-lilicorr"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": null,
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-Q4_K_M-00001-of-00002.gguf",
+              "url": "https://huggingface.co/lmstudio-community/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF/blob/main/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-Q4_K_M-00001-of-00002.gguf"
+            },
+            "draft_model": {
+              "label": "hf: lilicorr-NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4.gguf",
+              "url": "https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF/blob/main/LiLiCorr/lilicorr-NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4.gguf"
+            },
+            "speculative_decoding": "LiLiCorr",
+            "concurrency": 1,
+            "served_model": "lmstudio-community/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF",
+            "port": 9931,
+            "notes": null,
+            "recipe_id": "nvidia/nemotron-3.5-super-vl-120b-a12b/rtx-spark/windows/llama-cpp/q4-k-m/vision-lilicorr"
+          },
+          "benchmark_commands": []
         },
         {
           "model": "Qwen3.8-Flash-Next",
@@ -454,7 +648,26 @@
               "open": false
             }
           ],
-          "source_recipe": "qwen/qwen3.8-flash-next/rtx-spark/windows/llama-cpp/78gb/iq4-xs/vision-mtp"
+          "details": {
+            "execution": "Native",
+            "backend_min_version": "b11370",
+            "peak_gpu_memory_gb": null,
+            "checkpoint": {
+              "label": "hf: Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/blob/084c631ac221016019d6e0a863afe92d90edd3b0/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf"
+            },
+            "draft_model": {
+              "label": "hf: mtp-Qwen3.8-Flash-Next-Q8_0.gguf",
+              "url": "https://huggingface.co/ggml-org/Qwen3.8-Flash-Next-GGUF/blob/main/mtp-Qwen3.8-Flash-Next-Q8_0.gguf"
+            },
+            "speculative_decoding": "MTP",
+            "concurrency": 1,
+            "served_model": "unsloth/Qwen3.8-Flash-Next-GGUF",
+            "port": 9931,
+            "notes": "Target: four-shard UD-IQ4_XS at revision [084c631ac221016019d6e0a863afe92d90edd3b0](https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/tree/084c631ac221016019d6e0a863afe92d90edd3b0/UD-IQ4_XS).\nMTP head: [mtp-Qwen3.8-Flash-Next-Q8_0.gguf](https://huggingface.co/ggml-org/Qwen3.8-Flash-Next-GGUF/blob/main/mtp-Qwen3.8-Flash-Next-Q8_0.gguf).\nProjector: [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/blob/38bb39ee97821de2c9009abb7e93950eec396e66/mmproj-BF16.gguf).\nPerformance shown was measured on the earlier three-shard upload (revision 38bb39ee97821de2c9009abb7e93950eec396e66); this four-shard target has not been benchmarked or revalidated yet.",
+            "recipe_id": "qwen/qwen3.8-flash-next/rtx-spark/windows/llama-cpp/78gb/iq4-xs/vision-mtp"
+          },
+          "benchmark_commands": []
         }
       ],
       "commands_source": {
@@ -467,5 +680,9 @@
         "note": "ASUS measurements loaded each model from a local file with -m instead of downloading it; all other parameters are unchanged."
       }
     }
-  ]
+  ],
+  "reference": {
+    "label": "NVIDIA RTX Spark recipes",
+    "url": "https://nvidia.github.io/local-ai-inference-recipes/hardware/rtx-spark/index.html"
+  }
 }

@@ -82,3 +82,45 @@ python3 -m http.server 8000
 ]
 ```
 
+## 其他選填欄位
+
+**右上角的參考連結**（Home 左邊）：寫在每個硬體檔最外層的 `reference`，會跟著選到的硬體切換。
+
+```json
+"reference": {
+  "label": "NVIDIA RTX Spark recipes",
+  "url": "https://nvidia.github.io/local-ai-inference-recipes/hardware/rtx-spark/index.html"
+}
+```
+
+GX10 請改成：
+
+```json
+"reference": {
+  "label": "NVIDIA DGX Spark recipes",
+  "url": "https://nvidia.github.io/local-ai-inference-recipes/hardware/dgx-spark/index.html"
+}
+```
+
+**Recipe details**：每個模型的 `details`。沒有值的欄位會顯示空白。
+
+```json
+"details": {
+  "execution": "Native",
+  "backend_min_version": "b11229",
+  "peak_gpu_memory_gb": null,
+  "checkpoint": { "label": "hf: 檔名.gguf", "url": "https://huggingface.co/…" },
+  "draft_model": { "label": "hf: 檔名.gguf", "url": "https://huggingface.co/…" },
+  "speculative_decoding": "DFlash",
+  "concurrency": 1,
+  "served_model": "unsloth/…-GGUF",
+  "port": 9931,
+  "notes": "可以用 [文字](https://…) 寫連結",
+  "recipe_id": "…"
+}
+```
+
+量到 Peak GPU Memory 之後，把 `peak_gpu_memory_gb` 從 `null` 改成數字（例如 `36`）就會顯示。
+
+**量測指令**（SPEED-Bench、AgentPerf）：每個模型的 `benchmark_commands`，格式和 `commands` 相同，會顯示在 Measured performance 底下。目前是空的。
+

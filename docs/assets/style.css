@@ -49,6 +49,7 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 .nav { display: flex; align-items: center; gap: 20px; }
 .nav a { color: var(--text-2); text-decoration: none; font-size: 14px; }
 .nav a:hover, .nav a[aria-current="page"] { color: var(--text); }
+.nav a#reference-link::after { content: " ↗"; }
 .nav a[aria-current="page"] { font-weight: 600; }
 .theme-btn {
   width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px;
@@ -113,6 +114,10 @@ dl div:last-child { border-bottom: 0; padding-bottom: 0; }
 dt { color: var(--text-2); flex: none; }
 dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 dd.long { font-weight: 400; }
+dd:empty::after { content: "\00a0"; }
+dd a { font-weight: 400; text-decoration: none; }
+dd a:hover { text-decoration: underline; }
+dd code { font-weight: 400; padding: 1px 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
 
 .selected-title { margin: 0; font-size: 17px; font-weight: 650; }
 .note { margin: 14px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--note-bg); color: var(--note-text); font-size: 13.5px; }
@@ -122,8 +127,8 @@ dd.long { font-weight: 400; }
 .chips li { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; background: var(--bg); }
 
 /* ---- commands ---- */
-#commands { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-#commands:empty { display: none; }
+#commands, #benchmark-commands { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+#commands:empty, #benchmark-commands:empty { display: none; }
 .cmd { min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
 .cmd summary { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; font-weight: 650; list-style: none; }
 .cmd summary::-webkit-details-marker { display: none; }
