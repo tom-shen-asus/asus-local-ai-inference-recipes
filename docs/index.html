@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASUS Local AI 實測數據</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+
+<div class="bar">
+  <div class="bar-in">
+    <span class="brand">ASUS Local AI 實測數據</span>
+    <button class="theme-btn" id="theme-btn" type="button">切換深色／淺色</button>
+  </div>
+</div>
+
+<main id="main" class="wrap">
+
+  <h1>Run Models Optimally On Your Local ASUS AI System</h1>
+  <p class="lead" id="lead">讀取中…</p>
+
+  <section class="picker" aria-label="選擇硬體與模型">
+    <div class="field">
+      <label for="hardware">硬體</label>
+      <select id="hardware"></select>
+    </div>
+    <div class="field">
+      <span class="label" id="memory-label">記憶體</span>
+      <div class="segments" id="memory" role="group" aria-labelledby="memory-label"></div>
+    </div>
+    <div class="field grow">
+      <label for="model">模型</label>
+      <select id="model"></select>
+    </div>
+  </section>
+
+  <section class="result" id="result" aria-live="polite" hidden>
+    <div class="result-head">
+      <div>
+        <h2 id="model-name"></h2>
+        <p class="recipe"><code id="model-recipe"></code></p>
+      </div>
+      <span class="status" id="model-status"></span>
+    </div>
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">Decode <span class="hint">越高越好</span></div>
+        <div class="metric-value"><span id="m-decode"></span><small>tok/s</small></div>
+        <div class="metric-sub" id="b-decode"></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Prefill <span class="hint">越高越好</span></div>
+        <div class="metric-value"><span id="m-prefill"></span><small>tok/s</small></div>
+        <div class="metric-sub" id="b-prefill"></div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">E2E 完成時間 <span class="hint">越低越好</span></div>
+        <div class="metric-value"><span id="m-e2e"></span><small>s</small></div>
+        <div class="metric-sub" id="b-e2e"></div>
+      </div>
+    </div>
+
+    <p class="note" id="model-note" hidden></p>
+
+    <h3>量測環境</h3>
+    <ul class="chips" id="env"></ul>
+  </section>
+
+  <section class="card" id="table-card" hidden>
+    <div class="card-head">
+      <h2 id="table-title"></h2>
+      <p class="hint">點模型名稱可以切換上方顯示的結果</p>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="num">#</th>
+            <th>模型 · recipe</th>
+            <th>Backend</th>
+            <th class="num">Decode (tok/s)</th>
+            <th class="num">Prefill (tok/s)</th>
+            <th class="num">E2E (s)</th>
+            <th>狀態</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    資料來自 <code>docs/data/</code> 裡的 JSON，全部是 ASUS 自行量測的結果。
+  </footer>
+
+</main>
+<script src="assets/app.js"></script>
+</body>
+</html>
