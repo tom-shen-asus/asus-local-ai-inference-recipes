@@ -236,6 +236,14 @@
     }
 
     $('hw-name').textContent = hw().name;
+    var download = $('download-btn');
+    download.hidden = !hw()._file;
+    if (!download.hidden) {
+      download.href = 'data/' + hw()._file;
+      download.setAttribute('download', hw()._file);
+      download.textContent = '⬇ Download ' + hw()._file;
+    }
+
     $('hw-count').textContent = count + (count === 1 ? ' model' : ' models') +
       ' available on this hardware at ' + c.memory_gb + ' GB.';
 
@@ -345,7 +353,12 @@
   // ---------- start ----------
 
   getJson('data/index.json').then(function (index) {
-    return Promise.all((index.hardware || []).map(function (file) { return getJson('data/' + file); }));
+    return Promise.all((index.hardware || []).map(function (file) {
+      return getJson('data/' + file).then(function (data) {
+        if (data && typeof data === 'object') data._file = file;
+        return data;
+      });
+    }));
   }).then(function (list) {
     hardware = list.filter(function (h) {
       return h && Array.isArray(h.configs) && h.configs.some(function (c) {

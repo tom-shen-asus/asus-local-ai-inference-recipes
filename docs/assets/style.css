@@ -76,6 +76,13 @@ select:hover { border-color: var(--accent); }
 .summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 20px; align-items: center; margin: 28px 0 20px; }
 .hw-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hw p { margin: 6px 0 0; }
+.dl-btn {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; height: 34px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  color: var(--text); font-size: 13.5px; font-weight: 600; text-decoration: none;
+}
+.dl-btn:hover { border-color: var(--accent); color: var(--accent); }
+.dl-btn[hidden] { display: none; }
 .unit { color: var(--text-3); font-size: 12.5px; margin-left: -4px; }
 
 .segments { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
