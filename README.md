@@ -122,7 +122,7 @@ GX10 請改成：
 
 量到 Peak GPU Memory 之後，把 `peak_gpu_memory_gb` 從 `null` 改成數字（例如 `36`）就會顯示。
 
-**量測指令**（SPEED-Bench、AgentPerf）：每個模型的 `benchmark_commands`，會顯示在 Measured performance 底下。一個區塊可以有多個步驟：
+**量測指令**（AIPerf、AgentPerf）：每個模型的 `benchmark_commands`，會顯示在 Measured performance 底下。一個區塊可以有多個步驟：
 
 ```json
 "benchmark_commands": [
@@ -139,7 +139,11 @@ GX10 請改成：
 ]
 ```
 
-Muse-Glimmer-30B 的 AgentPerf 執行指令沒有 `--tool-choice none`，其他模型都有。
+Decode、Prefill 用 AIPerf 0.12.0 跑 SPEED-Bench Qualitative Coding（89 個 request，另有 1 個 warm-up），取 `active_decode_throughput.avg` 與 `active_prefill_throughput.avg`。
+
+每個模型的 AgentPerf 執行指令都帶 `--tool-choice none`。Muse-Glimmer-30B 照這樣跑會失敗，E2E 是伺服器另外加上 `--skip-chat-parsing` 後量到的參考值，說明寫在該模型的 `note`。
+
+Qwen4-35B-A3B 是用官方 2026-12-14 版的 recipe 量的，官方之後已改版，所以這兩筆沒有 `commands` 和 `benchmark_commands`。
 
 **Dataset 那一行**：寫在每組設定的 `dataset`（`label` 和 `url`）。
 
