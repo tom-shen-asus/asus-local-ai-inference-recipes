@@ -60,6 +60,7 @@
           <span class="unit">GB</span>
         </div>
         <p id="hw-count"></p>
+        <button class="pick-btn" id="top-pick-btn" type="button" hidden><span aria-hidden="true">⚡</span>See our top pick<span aria-hidden="true">›</span></button>
         <a class="dl-btn" id="download-btn" href="#" download hidden></a>
       </div>
       <div class="metrics">
@@ -88,7 +89,7 @@
       </div>
 
       <div class="card selected">
-        <h3>Selected recipe</h3>
+        <h3>Selected recipe<span class="badge" id="top-pick-badge" hidden>⚡ Recommended</span></h3>
         <p class="selected-title" id="selected-title"></p>
         <p class="note" id="note" hidden></p>
 

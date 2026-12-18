@@ -16,6 +16,10 @@
         "prefill": "AIPerf · SPEED-Bench Qualitative Coding",
         "e2e": "AgentPerf"
       },
+      "top_pick": {
+        "model": "Qwen3.8-Flash-Next",
+        "recipe": "78gb/iq4-xs/vision-mtp"
+      },
       "results": [
         {
           "model": "LFM3-1.7B",

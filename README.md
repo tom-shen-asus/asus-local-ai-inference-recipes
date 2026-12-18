@@ -145,5 +145,13 @@ Decode、Prefill 用 AIPerf 0.12.0 跑 SPEED-Bench Qualitative Coding（89 個 r
 
 Qwen4-35B-A3B 是用官方 2026-12-14 版的 recipe 量的，官方之後已改版，所以這兩筆沒有 `commands` 和 `benchmark_commands`。
 
+**See our top pick 按鈕**：寫在每組設定的 `top_pick`，指定推薦的模型（`model`）和 recipe（`recipe`，同一個模型只有一筆時可以省略）。
+
+```json
+"top_pick": { "model": "Qwen3.8-Flash-Next", "recipe": "78gb/iq4-xs/vision-mtp" }
+```
+
+選到其他模型時，硬體名稱下方會出現「See our top pick」，按下去跳到這個模型；模型選單裡它會標上 (Recommended)。沒有 `top_pick` 就不顯示按鈕。
+
 **Dataset 那一行**：寫在每組設定的 `dataset`（`label` 和 `url`）。
 

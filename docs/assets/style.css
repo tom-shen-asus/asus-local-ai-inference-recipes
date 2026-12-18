@@ -76,6 +76,16 @@ select:hover { border-color: var(--accent); }
 .summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 20px; align-items: center; margin: 28px 0 20px; }
 .hw-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hw p { margin: 6px 0 0; }
+.pick-btn {
+  display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 0; border: 0; background: none;
+  color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.pick-btn:hover { text-decoration: underline; }
+.pick-btn[hidden], .badge[hidden] { display: none; }
+.badge {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px solid var(--accent); border-radius: 999px;
+  background: var(--soft); color: var(--accent); font-size: 11.5px; letter-spacing: 0; text-transform: none;
+}
 .dl-btn {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; height: 34px; padding: 0 14px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--surface);

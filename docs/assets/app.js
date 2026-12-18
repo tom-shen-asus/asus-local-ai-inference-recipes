@@ -63,6 +63,14 @@
     return config().results.filter(function (r) { return (r.backend || 'Unknown') === state.backend; });
   }
   function result() { return results()[state.model]; }
+  // The result named by the config's "top_pick", or null when there is none.
+  function topPick() {
+    var pick = config().top_pick;
+    if (!pick) return null;
+    return config().results.filter(function (r) {
+      return r.model === pick.model && (!pick.recipe || r.recipe === pick.recipe);
+    })[0] || null;
+  }
 
   // Keep each choice valid after the one before it changes.
   function settle() {
@@ -89,9 +97,10 @@
     fill($('backend'), backends().map(function (b) { return { value: b, text: b }; }), state.backend);
 
     var list = results();
+    var pick = topPick();
     fill($('model'), list.map(function (r, i) {
       var repeated = list.filter(function (other) { return other.model === r.model; }).length > 1;
-      return { value: i, text: repeated ? r.model + ' (' + r.recipe + ')' : r.model };
+      return { value: i, text: (repeated ? r.model + ' (' + r.recipe + ')' : r.model) + (r === pick ? ' (Recommended)' : '') };
     }), state.model);
 
     var box = $('memory-buttons');
@@ -247,6 +256,10 @@
     $('hw-count').textContent = count + (count === 1 ? ' model' : ' models') +
       ' available on this hardware at ' + c.memory_gb + ' GB.';
 
+    var pick = topPick();
+    $('top-pick-btn').hidden = !pick || pick === r;
+    $('top-pick-badge').hidden = pick !== r;
+
     $('m-decode').textContent = number(r.decode_tps);
     $('m-prefill').textContent = number(r.prefill_tps);
     $('m-e2e').textContent = number(r.e2e_s);
@@ -337,6 +350,13 @@
   $('os').addEventListener('change', function () { state.os = this.value; state.model = 0; update(); });
   $('backend').addEventListener('change', function () { state.backend = this.value; state.model = 0; update(); });
   $('model').addEventListener('change', function () { state.model = Number(this.value); update(); });
+  $('top-pick-btn').addEventListener('click', function () {
+    var pick = topPick();
+    if (!pick) return;
+    state.backend = pick.backend || 'Unknown';
+    state.model = results().indexOf(pick);
+    update();
+  });
 
   (function theme() {
     var root = document.documentElement;
